@@ -507,6 +507,8 @@ export function usageKindFromProviderID(
   if (id === "xai" || id.startsWith("xai/") || id.includes("grok"))
     return "grok";
   if (
+    id === "opencode" ||
+    id.startsWith("opencode/") ||
     id === "opencode-go" ||
     id.includes("opencode-go") ||
     /(^|[-/])go$/.test(id)

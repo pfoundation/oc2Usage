@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { loadGoProvider } from "../src/index.ts";
+import {
+  emptySnapshot,
+  formatFooter,
+  usageKindFromProviderID,
+} from "../src/format.ts";
 import { GO_USAGE_URL } from "../src/providers.ts";
 
 type GoConnection = Parameters<typeof loadGoProvider>[0];
@@ -120,5 +125,20 @@ describe("loadGoProvider", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+});
+
+describe("unified OpenCode footer", () => {
+  test("selects Go usage for unified provider IDs", () => {
+    expect(usageKindFromProviderID("opencode")).toBe("go");
+    expect(usageKindFromProviderID("opencode/kimi-k3")).toBe("go");
+    expect(usageKindFromProviderID("opencode-compatible")).toBeUndefined();
+
+    const snapshot = {
+      ...emptySnapshot(),
+      go: { status: "ok", percent: 30, label: "5h" },
+    };
+    expect(formatFooter(snapshot, "opencode")).toBe("go 30%");
+    expect(formatFooter(snapshot, "opencode/kimi-k3")).toBe("go 30%");
   });
 });
