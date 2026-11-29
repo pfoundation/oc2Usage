@@ -72,7 +72,7 @@ Unlabeled vertical blocks show **time remaining** until reset (`█` long wait �
 
 A failed refresh keeps the last good values. After 10 minutes without a successful fetch the chip is muted. Below 30% usage the chip is dimmed.
 
-`/usage` (alias `/limits`) force-refreshes and opens a per-provider dialog (Window / Used / Resets) with the exact fetch time. After 3 minutes, `r` refreshes from the dialog. `esc` closes it.
+`/usage` (alias `/limits`) force-refreshes and opens a vertically centered per-provider dialog (Window / Used / Resets) with the exact fetch time. On short terminals, the provider cards scroll while the title and refresh controls stay visible. After 3 minutes, `r` refreshes from the dialog. `esc` closes it.
 
 `ctrl+w` opens a session picker (most recent first) and switches to the selected session. Remap or disable in `cli.json` — it overrides the default `input.delete.word.backward` binding:
 

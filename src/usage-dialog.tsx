@@ -1,7 +1,9 @@
 /** @jsxImportSource @opentui/solid */
 import { TextAttributes } from "@opentui/core";
 import { usePlugin } from "@opencode/plugin/tui";
+import { useTerminalDimensions } from "@opentui/solid";
 import { For, Show, createSignal, onCleanup } from "solid-js";
+import { usageCardsMaxHeight } from "./dialog-layout.ts";
 import {
   asSnapshot,
   canFetch,
@@ -89,6 +91,8 @@ export function UsageDialog() {
   const [busy, setBusy] = createSignal(false);
   const colors = () => themeColors(context.theme);
   const snap = () => asSnapshot(readStore(snapshot));
+  const dimensions = useTerminalDimensions();
+  const cardsMaxHeight = () => usageCardsMaxHeight(dimensions().height);
 
   const timer = setInterval(() => setNow(Date.now()), 1000);
   onCleanup(() => clearInterval(timer));
@@ -163,61 +167,79 @@ export function UsageDialog() {
           esc
         </text>
       </box>
-      <For each={CARDS}>
-        {(card) => {
-          const provider = () => snap()[card.key];
-          const rows = () => providerDetailWindows(provider(), card.labels);
-          return (
-            <box
-              border
-              borderStyle="rounded"
-              borderColor={colors().border}
-              title={cardTitle(card.name, provider())}
-              titleColor={colors().defaultFg}
-              padding={1}
-              gap={0}
-            >
-              <Show
-                when={rows().length > 0}
-                fallback={
-                  <text fg={colors().muted}>
-                    {isPayg(card.key, provider())
-                      ? PAYG_MESSAGE
-                      : statusMessage(provider())}
-                  </text>
-                }
-              >
-                <box flexDirection="row">
-                  <text width={8} fg={colors().muted} wrapMode="none">
-                    Window
-                  </text>
-                  <text width={18} fg={colors().muted} wrapMode="none">
-                    Used
-                  </text>
-                  <text width={8} fg={colors().muted} wrapMode="none">
-                    Resets
-                  </text>
-                </box>
-                <For each={rows()}>
-                  {(row) => (
-                    <box flexDirection="row">
-                      <text width={8} fg={colors().defaultFg} wrapMode="none">
-                        {row.label}
+      <scrollbox
+        id="usage-cards-scroll"
+        focused
+        maxHeight={cardsMaxHeight()}
+        contentOptions={{ minHeight: 0 }}
+        scrollbarOptions={{ visible: false }}
+      >
+        <box gap={1}>
+          <For each={CARDS}>
+            {(card) => {
+              const provider = () => snap()[card.key];
+              const rows = () => providerDetailWindows(provider(), card.labels);
+              return (
+                <box
+                  border
+                  borderStyle="rounded"
+                  borderColor={colors().border}
+                  title={cardTitle(card.name, provider())}
+                  titleColor={colors().defaultFg}
+                  padding={1}
+                  gap={0}
+                >
+                  <Show
+                    when={rows().length > 0}
+                    fallback={
+                      <text fg={colors().muted}>
+                        {isPayg(card.key, provider())
+                          ? PAYG_MESSAGE
+                          : statusMessage(provider())}
                       </text>
-                      <text width={18} fg={toneFg(row.percent)} wrapMode="none">
-                        {`${usageBar(row.percent)} ${String(Math.round(row.percent)).padStart(3)}%`}
+                    }
+                  >
+                    <box flexDirection="row">
+                      <text width={8} fg={colors().muted} wrapMode="none">
+                        Window
+                      </text>
+                      <text width={18} fg={colors().muted} wrapMode="none">
+                        Used
                       </text>
                       <text width={8} fg={colors().muted} wrapMode="none">
-                        {formatReset(row.resetsAt) || "—"}
+                        Resets
                       </text>
                     </box>
-                  )}
-                </For>
-              </Show>
-            </box>
-          );
-        }}
-      </For>
+                    <For each={rows()}>
+                      {(row) => (
+                        <box flexDirection="row">
+                          <text
+                            width={8}
+                            fg={colors().defaultFg}
+                            wrapMode="none"
+                          >
+                            {row.label}
+                          </text>
+                          <text
+                            width={18}
+                            fg={toneFg(row.percent)}
+                            wrapMode="none"
+                          >
+                            {`${usageBar(row.percent)} ${String(Math.round(row.percent)).padStart(3)}%`}
+                          </text>
+                          <text width={8} fg={colors().muted} wrapMode="none">
+                            {formatReset(row.resetsAt) || "—"}
+                          </text>
+                        </box>
+                      )}
+                    </For>
+                  </Show>
+                </box>
+              );
+            }}
+          </For>
+        </box>
+      </scrollbox>
       <box flexDirection="row" justifyContent="space-between">
         <Show when={snap().fetchedAt}>
           <text fg={colors().muted}>
