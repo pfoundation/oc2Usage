@@ -15,6 +15,8 @@ import {
   GROK_WINDOW_LABELS,
   isFailed,
   isPayg,
+  isProviderVisible,
+  KIMI_WINDOW_LABELS,
   mergeProvider,
   META_WINDOW_LABELS,
   OPENAI_WINDOW_LABELS,
@@ -27,9 +29,13 @@ import {
   type WindowLabels,
 } from "./format.ts";
 import { Usage } from "./rpc.ts";
+import { dialogTheme, themeColors } from "./theme.ts";
 
 type Card = {
-  key: keyof Pick<Snapshot, "grok" | "go" | "anthropic" | "meta" | "openai">;
+  key: keyof Pick<
+    Snapshot,
+    "grok" | "go" | "anthropic" | "meta" | "openai" | "kimi" | "kimiCn"
+  >;
   name: string;
   labels: WindowLabels;
 };
@@ -40,31 +46,12 @@ const CARDS: Card[] = [
   { key: "anthropic", name: "Anthropic", labels: ANTHROPIC_WINDOW_LABELS },
   { key: "meta", name: "Meta", labels: META_WINDOW_LABELS },
   { key: "openai", name: "OpenAI", labels: OPENAI_WINDOW_LABELS },
+  { key: "kimi", name: "Kimi (kimi.ai)", labels: KIMI_WINDOW_LABELS },
+  { key: "kimiCn", name: "Kimi (kimi.com)", labels: KIMI_WINDOW_LABELS },
 ];
 
 function readStore<T>(value: T | (() => T)): T {
   return typeof value === "function" ? (value as () => T)() : value;
-}
-
-function themeColors(theme: {
-  text?: { default?: string; muted?: string };
-  warning?: { default?: string } | string;
-  error?: { default?: string } | string;
-  danger?: { default?: string } | string;
-  border?: { default?: string } | string;
-}) {
-  const pick = (
-    value: { default?: string } | string | undefined,
-  ): string | undefined => (typeof value === "string" ? value : value?.default);
-  const defaultFg = theme.text?.default;
-  const muted = theme.text?.muted ?? defaultFg;
-  return {
-    defaultFg,
-    muted,
-    warn: pick(theme.warning) ?? defaultFg,
-    crit: pick(theme.error) ?? pick(theme.danger) ?? defaultFg,
-    border: pick(theme.border) ?? muted,
-  };
 }
 
 function cardTitle(name: string, provider: ProviderInfo): string {
@@ -89,8 +76,10 @@ export function UsageDialog() {
   });
   const [now, setNow] = createSignal(Date.now());
   const [busy, setBusy] = createSignal(false);
-  const colors = () => themeColors(context.theme);
+  const colors = () => themeColors(dialogTheme(context.theme));
   const snap = () => asSnapshot(readStore(snapshot));
+  const visibleCards = () =>
+    CARDS.filter((card) => isProviderVisible(snap()[card.key]));
   const dimensions = useTerminalDimensions();
   const cardsMaxHeight = () => usageCardsMaxHeight(dimensions().height);
 
@@ -105,6 +94,8 @@ export function UsageDialog() {
       draft.anthropic = mergeProvider(draft.anthropic, next.anthropic);
       draft.meta = mergeProvider(draft.meta, next.meta);
       draft.openai = mergeProvider(draft.openai, next.openai);
+      draft.kimi = mergeProvider(draft.kimi, next.kimi);
+      draft.kimiCn = mergeProvider(draft.kimiCn, next.kimiCn);
     });
   };
 
@@ -175,7 +166,10 @@ export function UsageDialog() {
         scrollbarOptions={{ visible: false }}
       >
         <box gap={1}>
-          <For each={CARDS}>
+          <Show when={visibleCards().length === 0}>
+            <text fg={colors().muted}>No providers connected</text>
+          </Show>
+          <For each={visibleCards()}>
             {(card) => {
               const provider = () => snap()[card.key];
               const rows = () => providerDetailWindows(provider(), card.labels);

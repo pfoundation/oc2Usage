@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- feat: Kimi For Coding subscription usage for kimi.ai and kimi.com, with 5h, legacy weekly, and monthly windows
+- fix: omit unconnected providers from `/usage`
+
 ## 26.9.1
 
 - fix: sync package version from tag before npm publish (4b66297)

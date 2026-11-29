@@ -40,6 +40,8 @@ export default Plugin.define({
         draft.anthropic = mergeProvider(draft.anthropic, next.anthropic);
         draft.meta = mergeProvider(draft.meta, next.meta);
         draft.openai = mergeProvider(draft.openai, next.openai);
+        draft.kimi = mergeProvider(draft.kimi, next.kimi);
+        draft.kimiCn = mergeProvider(draft.kimiCn, next.kimiCn);
       });
     };
 
