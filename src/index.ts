@@ -39,7 +39,8 @@ type Connection = Plugin.Context["integration"]["connection"];
 
 function logProvider(integrationID: string): UsageProvider {
   if (integrationID === "xai") return "grok";
-  if (integrationID === "opencode-go") return "go";
+  if (integrationID === "opencode-go" || integrationID === "opencode")
+    return "go";
   if (integrationID === "meta") return "meta";
   if (integrationID === "openai") return "openai";
   if (integrationID === "kimi-code-plan-global") return "kimi";
@@ -78,8 +79,10 @@ async function loadProvider(
   extraHeaders?: ExtraHeaders,
   payg?: ProviderInfo,
   connectionGuard?: ConnectionGuard,
+  fallbackIntegrationID?: string,
 ): Promise<ProviderInfo> {
   const started = Date.now();
+  let selectedIntegrationID = integrationID;
   const logHttp = (info: {
     status: string;
     error?: string;
@@ -90,7 +93,7 @@ async function loadProvider(
     void appendUsageLog({
       ts: new Date().toISOString(),
       kind: "http",
-      provider: logProvider(integrationID),
+      provider: logProvider(selectedIntegrationID),
       trigger,
       httpStatus: info.httpStatus,
       status: info.status,
@@ -101,7 +104,11 @@ async function loadProvider(
   };
 
   try {
-    const active = await connection.active(integrationID);
+    let active = await connection.active(selectedIntegrationID);
+    if (!active && fallbackIntegrationID) {
+      selectedIntegrationID = fallbackIntegrationID;
+      active = await connection.active(selectedIntegrationID);
+    }
     const guardError = connectionGuard?.(active);
     if (guardError) {
       logHttp({ status: "error", error: guardError });
@@ -158,6 +165,26 @@ export async function loadKimiProvider(
     undefined,
     undefined,
     kimiConnectionError,
+  );
+}
+
+/** Legacy Go keys stay preferred; unified OpenCode is used only when absent. */
+export async function loadGoProvider(
+  connection: Connection,
+  trigger: UsageTrigger,
+  signal?: AbortSignal,
+): Promise<ProviderInfo> {
+  return loadProvider(
+    connection,
+    "opencode-go",
+    GO_USAGE_URL,
+    parseGo,
+    trigger,
+    signal,
+    undefined,
+    undefined,
+    undefined,
+    "opencode",
   );
 }
 
@@ -233,14 +260,7 @@ async function setup(ctx: Plugin.Context) {
           trigger,
           signal,
         ),
-        loadProvider(
-          connection,
-          "opencode-go",
-          GO_USAGE_URL,
-          parseGo,
-          trigger,
-          signal,
-        ),
+        loadGoProvider(connection, trigger, signal),
         loadProvider(
           connection,
           "anthropic",

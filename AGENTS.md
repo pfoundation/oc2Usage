@@ -30,6 +30,7 @@ Run `bun test` and `bun run typecheck` before committing. There is no build step
 | `src/usage-dialog.tsx`  | `/usage` dialog                                                   |
 | `src/sessions.ts`       | Pure session-list helpers                                         |
 | `test/format.test.ts`   | `bun:test`                                                        |
+| `test/go.test.ts`       | Go unified-connection fallback / precedence / expired keys        |
 | `test/meta.test.ts`     | Meta SSE extract / parse / footer                                 |
 | `test/openai.test.ts`   | wham/usage parse / account id / footer                            |
 | `test/kimi.test.ts`     | Kimi usages parse / regional connections / footer                 |
@@ -59,7 +60,7 @@ Run `bun test` and `bun run typecheck` before committing. There is no build step
 - Kimi global: `https://api.kimi.ai/coding/v1/usages` (`kimi-code-plan-global`)
 - Kimi CN: `https://api.kimi.com/coding/v1/usages` (`kimi-code-plan-cn`)
 
-Tokens come from OpenCode connections (`xai`, `opencode-go`, `anthropic`, `meta`, `openai`, `kimi-code-plan-global`, `kimi-code-plan-cn`). Anthropic/OpenAI `type: "key"` credentials skip the endpoint and report `payg` (`isApiKeyCredential` in `src/providers.ts`). Kimi keys are subscription credentials and still fetch usage; env-only `KIMI_API_KEY` is region-ambiguous and requires a saved regional `/connect` credential. Bump `USER_AGENT` in `src/providers.ts` with each release.
+Tokens come from OpenCode connections (`xai`, `opencode-go` with unified `opencode` fallback, `anthropic`, `meta`, `openai`, `kimi-code-plan-global`, `kimi-code-plan-cn`). Anthropic/OpenAI `type: "key"` credentials skip the endpoint and report `payg` (`isApiKeyCredential` in `src/providers.ts`). Kimi keys are subscription credentials and still fetch usage; env-only `KIMI_API_KEY` is region-ambiguous and requires a saved regional `/connect` credential. Bump `USER_AGENT` in `src/providers.ts` with each release.
 
 ## Local load
 
