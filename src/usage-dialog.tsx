@@ -25,6 +25,7 @@ import {
   type WindowLabels,
 } from "./format.ts";
 import { Usage } from "./rpc.ts";
+import { dialogTheme, themeColors } from "./theme.ts";
 
 type Card = {
   key: keyof Pick<Snapshot, "grok" | "go" | "anthropic" | "meta" | "openai">;
@@ -42,27 +43,6 @@ const CARDS: Card[] = [
 
 function readStore<T>(value: T | (() => T)): T {
   return typeof value === "function" ? (value as () => T)() : value;
-}
-
-function themeColors(theme: {
-  text?: { default?: string; muted?: string };
-  warning?: { default?: string } | string;
-  error?: { default?: string } | string;
-  danger?: { default?: string } | string;
-  border?: { default?: string } | string;
-}) {
-  const pick = (
-    value: { default?: string } | string | undefined,
-  ): string | undefined => (typeof value === "string" ? value : value?.default);
-  const defaultFg = theme.text?.default;
-  const muted = theme.text?.muted ?? defaultFg;
-  return {
-    defaultFg,
-    muted,
-    warn: pick(theme.warning) ?? defaultFg,
-    crit: pick(theme.error) ?? pick(theme.danger) ?? defaultFg,
-    border: pick(theme.border) ?? muted,
-  };
 }
 
 function cardTitle(name: string, provider: ProviderInfo): string {
@@ -87,7 +67,7 @@ export function UsageDialog() {
   });
   const [now, setNow] = createSignal(Date.now());
   const [busy, setBusy] = createSignal(false);
-  const colors = () => themeColors(context.theme);
+  const colors = () => themeColors(dialogTheme(context.theme));
   const snap = () => asSnapshot(readStore(snapshot));
 
   const timer = setInterval(() => setNow(Date.now()), 1000);

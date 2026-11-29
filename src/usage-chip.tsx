@@ -10,6 +10,7 @@ import {
   LOW_USAGE_DIM_PERCENT,
   percentTone,
 } from "./format.ts";
+import { themeColors } from "./theme.ts";
 
 const TICK_MS = 30_000;
 
@@ -17,10 +18,6 @@ type Selection = { sessionID: string; providerID: string; modelID: string };
 
 function readStore<T>(value: T | (() => T)): T {
   return typeof value === "function" ? (value as () => T)() : value;
-}
-
-function pickColor(value: { default?: string } | string | undefined) {
-  return typeof value === "string" ? value : value?.default;
 }
 
 export function UsageChip(props: { sessionID?: string }) {
@@ -59,17 +56,7 @@ export function UsageChip(props: { sessionID?: string }) {
   };
   const muted = () => isStale(snap(), now());
 
-  const colors = () => {
-    const theme = context.theme;
-    const defaultFg = theme.text?.default;
-    const mutedFg = theme.text?.muted ?? defaultFg;
-    return {
-      defaultFg,
-      muted: mutedFg,
-      warn: pickColor(theme.warning) ?? defaultFg,
-      crit: pickColor(theme.error) ?? pickColor(theme.danger) ?? defaultFg,
-    };
-  };
+  const colors = () => themeColors(context.theme);
 
   const nameFg = () => colors().muted;
 
