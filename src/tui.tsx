@@ -6,6 +6,7 @@ import {
   mergeProvider,
   type Snapshot,
 } from "./format.ts";
+import { presentUsageDialog } from "./dialog-layout.ts";
 import { Usage } from "./rpc.ts";
 import { toSessionOptions } from "./sessions.ts";
 import { UsageChip } from "./usage-chip.tsx";
@@ -58,8 +59,7 @@ export default Plugin.define({
 
     const show = async () => {
       await refresh(true);
-      context.ui.dialog.set({ size: "medium", centered: true });
-      context.ui.dialog.show(() => <UsageDialog />);
+      presentUsageDialog(context.ui.dialog, () => <UsageDialog />);
     };
 
     const showSessions = async () => {
