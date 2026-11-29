@@ -25,6 +25,7 @@ Run `bun test` and `bun run typecheck` before committing. There is no build step
 | `src/format.ts`         | Pure snapshot / footer / dialog helpers                           |
 | `src/log.ts`            | JSONL query/HTTP log helpers                                      |
 | `src/gate.ts`           | Process-wide cache / inflight lock                                |
+| `src/theme.ts`          | Current + legacy OpenCode theme color mapping                     |
 | `src/usage-chip.tsx`    | Footer slot                                                       |
 | `src/usage-dialog.tsx`  | `/usage` dialog                                                   |
 | `src/sessions.ts`       | Pure session-list helpers                                         |
@@ -32,6 +33,7 @@ Run `bun test` and `bun run typecheck` before committing. There is no build step
 | `test/meta.test.ts`     | Meta SSE extract / parse / footer                                 |
 | `test/openai.test.ts`   | wham/usage parse / account id / footer                            |
 | `test/kimi.test.ts`     | Kimi usages parse / regional connections / footer                 |
+| `test/theme.test.ts`    | Current + legacy theme colors / dialog surface                    |
 | `test/sessions.test.ts` | Session-list helpers                                              |
 | `test/log.test.ts`      | Query log format / path                                           |
 | `test/gate.test.ts`     | Process-wide gate coalescing                                      |
