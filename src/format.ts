@@ -31,6 +31,8 @@ export type Snapshot = {
   anthropic: ProviderInfo;
   meta: ProviderInfo;
   openai: ProviderInfo;
+  kimi: ProviderInfo;
+  kimiCn: ProviderInfo;
 };
 
 export type WindowRow = {
@@ -79,6 +81,12 @@ export const OPENAI_WINDOW_LABELS: WindowLabels = {
   monthly: "month",
 };
 
+export const KIMI_WINDOW_LABELS: WindowLabels = {
+  rolling: "5h",
+  weekly: "week",
+  monthly: "month",
+};
+
 export const MIN_FETCH_INTERVAL_MS = 180_000;
 export const HOURLY_BLOCK_MIN_PERCENT = 75;
 export const WEEKLY_BLOCK_MIN_PERCENT = 50;
@@ -109,6 +117,8 @@ const FOOTER_KIND = {
   anthropic: { name: "claude", labels: ANTHROPIC_WINDOW_LABELS },
   meta: { name: "meta", labels: META_WINDOW_LABELS },
   openai: { name: "openai", labels: OPENAI_WINDOW_LABELS },
+  kimi: { name: "kimi", labels: KIMI_WINDOW_LABELS },
+  kimiCn: { name: "kimi-cn", labels: KIMI_WINDOW_LABELS },
 } as const;
 
 export function canFetch(
@@ -168,6 +178,11 @@ export function isFailed(provider: ProviderInfo): boolean {
   return provider.status === "error" || provider.status === "rate-limited";
 }
 
+/** Unconnected providers are omitted; pending and failed connections remain visible. */
+export function isProviderVisible(provider: ProviderInfo): boolean {
+  return provider.status !== "missing";
+}
+
 export function mergeProvider(
   prev: ProviderInfo | undefined,
   next: ProviderInfo,
@@ -196,6 +211,8 @@ export function emptySnapshot(): Snapshot {
     anthropic: { status: "pending" },
     meta: { status: "pending" },
     openai: { status: "pending" },
+    kimi: { status: "pending" },
+    kimiCn: { status: "pending" },
   };
 }
 
@@ -493,15 +510,29 @@ export function formatCompact(snapshot: Snapshot): string {
   if (meta) parts.push(meta);
   const openai = chip("openai", snapshot.openai ?? { status: "pending" });
   if (openai) parts.push(openai);
+  const kimi = chip("kimi", snapshot.kimi ?? { status: "pending" });
+  if (kimi) parts.push(kimi);
+  const kimiCn = chip("kimi-cn", snapshot.kimiCn ?? { status: "pending" });
+  if (kimiCn) parts.push(kimiCn);
 
   return parts.join(" · ");
 }
 
 export function usageKindFromProviderID(
   providerID: string | undefined,
-): "grok" | "go" | "anthropic" | "meta" | "openai" | undefined {
+):
+  | "grok"
+  | "go"
+  | "anthropic"
+  | "meta"
+  | "openai"
+  | "kimi"
+  | "kimiCn"
+  | undefined {
   if (!providerID) return undefined;
   const id = providerID.toLowerCase();
+  if (id === "kimi-code-plan-global") return "kimi";
+  if (id === "kimi-code-plan-cn") return "kimiCn";
   if (id === "meta" || id.startsWith("meta/") || id.includes("muse"))
     return "meta";
   if (id === "xai" || id.startsWith("xai/") || id.includes("grok"))
@@ -610,6 +641,8 @@ export function asSnapshot(value: unknown): Snapshot {
     anthropic: withLegacyScoped(rec.anthropic ?? { status: "pending" }),
     meta: rec.meta ?? { status: "pending" },
     openai: rec.openai ?? { status: "pending" },
+    kimi: rec.kimi ?? { status: "pending" },
+    kimiCn: rec.kimiCn ?? { status: "pending" },
   };
 }
 
@@ -626,10 +659,7 @@ export function formatDetail(
     provider: ProviderInfo,
     labels: WindowLabels,
   ) => {
-    if (provider.status === "missing") {
-      lines.push(`${name}  not connected`);
-      return;
-    }
+    if (provider.status === "missing") return;
     if (provider.status === "pending") return;
     const prefix =
       provider.product && provider.product !== name
@@ -659,6 +689,8 @@ export function formatDetail(
   const openai = snapshot.openai ?? { status: "pending" };
   block("OpenAI", openai, OPENAI_WINDOW_LABELS);
   if (isPayg("openai", openai)) lines.push(`OpenAI  ${PAYG_MESSAGE}`);
+  block("Kimi (kimi.ai)", snapshot.kimi, KIMI_WINDOW_LABELS);
+  block("Kimi (kimi.com)", snapshot.kimiCn, KIMI_WINDOW_LABELS);
 
   if (lines.length === 0) return "No usage data yet";
   return lines.join("\n");

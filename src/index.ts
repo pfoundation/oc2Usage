@@ -17,14 +17,18 @@ import {
   ANTHROPIC_USAGE_URL,
   GO_USAGE_URL,
   GROK_BILLING_URL,
+  KIMI_CN_USAGE_URL,
+  KIMI_GLOBAL_USAGE_URL,
   OPENAI_USAGE_URL,
   fetchJson,
   fetchMetaSubscription,
   isApiKeyCredential,
+  kimiConnectionError,
   openAIRequestHeaders,
   parseAnthropic,
   parseGo,
   parseGrok,
+  parseKimi,
   parseMeta,
   parseOpenAI,
   tokenFromCredential,
@@ -39,6 +43,8 @@ function logProvider(integrationID: string): UsageProvider {
     return "go";
   if (integrationID === "meta") return "meta";
   if (integrationID === "openai") return "openai";
+  if (integrationID === "kimi-code-plan-global") return "kimi";
+  if (integrationID === "kimi-code-plan-cn") return "kimi-cn";
   return "anthropic";
 }
 
@@ -60,6 +66,8 @@ export const OPENAI_PAYG: ProviderInfo = { status: "ok", product: "ChatGPT" };
 type ExtraHeaders =
   | Record<string, string>
   | ((credential: unknown) => Record<string, string> | undefined);
+type ActiveConnection = Awaited<ReturnType<Connection["active"]>>;
+type ConnectionGuard = (active: ActiveConnection) => string | undefined;
 
 async function loadProvider(
   connection: Connection,
@@ -70,6 +78,7 @@ async function loadProvider(
   signal?: AbortSignal,
   extraHeaders?: ExtraHeaders,
   payg?: ProviderInfo,
+  connectionGuard?: ConnectionGuard,
   fallbackIntegrationID?: string,
 ): Promise<ProviderInfo> {
   const started = Date.now();
@@ -99,6 +108,11 @@ async function loadProvider(
     if (!active && fallbackIntegrationID) {
       selectedIntegrationID = fallbackIntegrationID;
       active = await connection.active(selectedIntegrationID);
+    }
+    const guardError = connectionGuard?.(active);
+    if (guardError) {
+      logHttp({ status: "error", error: guardError });
+      return { status: "error", error: guardError };
     }
     const credential = active ? await connection.resolve(active) : undefined;
     if (payg && isApiKeyCredential(credential)) {
@@ -134,6 +148,26 @@ async function loadProvider(
   }
 }
 
+export async function loadKimiProvider(
+  connection: Connection,
+  integrationID: "kimi-code-plan-global" | "kimi-code-plan-cn",
+  url: string,
+  trigger: UsageTrigger,
+  signal?: AbortSignal,
+): Promise<ProviderInfo> {
+  return loadProvider(
+    connection,
+    integrationID,
+    url,
+    parseKimi,
+    trigger,
+    signal,
+    undefined,
+    undefined,
+    kimiConnectionError,
+  );
+}
+
 /** Legacy Go keys stay preferred; unified OpenCode is used only when absent. */
 export async function loadGoProvider(
   connection: Connection,
@@ -147,6 +181,7 @@ export async function loadGoProvider(
     parseGo,
     trigger,
     signal,
+    undefined,
     undefined,
     undefined,
     "opencode",
@@ -215,38 +250,54 @@ async function setup(ctx: Plugin.Context) {
     trigger: UsageTrigger,
     signal?: AbortSignal,
   ): Promise<Snapshot> => {
-    const [grok, go, anthropic, meta, openai] = await Promise.all([
-      loadProvider(
-        connection,
-        "xai",
-        GROK_BILLING_URL,
-        parseGrok,
-        trigger,
-        signal,
-      ),
-      loadGoProvider(connection, trigger, signal),
-      loadProvider(
-        connection,
-        "anthropic",
-        ANTHROPIC_USAGE_URL,
-        parseAnthropic,
-        trigger,
-        signal,
-        ANTHROPIC_OAUTH_HEADERS,
-        ANTHROPIC_PAYG,
-      ),
-      loadMetaProvider(connection, trigger, signal),
-      loadProvider(
-        connection,
-        "openai",
-        OPENAI_USAGE_URL,
-        parseOpenAI,
-        trigger,
-        signal,
-        openAIRequestHeaders,
-        OPENAI_PAYG,
-      ),
-    ]);
+    const [grok, go, anthropic, meta, openai, kimi, kimiCn] = await Promise.all(
+      [
+        loadProvider(
+          connection,
+          "xai",
+          GROK_BILLING_URL,
+          parseGrok,
+          trigger,
+          signal,
+        ),
+        loadGoProvider(connection, trigger, signal),
+        loadProvider(
+          connection,
+          "anthropic",
+          ANTHROPIC_USAGE_URL,
+          parseAnthropic,
+          trigger,
+          signal,
+          ANTHROPIC_OAUTH_HEADERS,
+          ANTHROPIC_PAYG,
+        ),
+        loadMetaProvider(connection, trigger, signal),
+        loadProvider(
+          connection,
+          "openai",
+          OPENAI_USAGE_URL,
+          parseOpenAI,
+          trigger,
+          signal,
+          openAIRequestHeaders,
+          OPENAI_PAYG,
+        ),
+        loadKimiProvider(
+          connection,
+          "kimi-code-plan-global",
+          KIMI_GLOBAL_USAGE_URL,
+          trigger,
+          signal,
+        ),
+        loadKimiProvider(
+          connection,
+          "kimi-code-plan-cn",
+          KIMI_CN_USAGE_URL,
+          trigger,
+          signal,
+        ),
+      ],
+    );
     const prev = usageGate().snapshot;
     return JSON.parse(
       JSON.stringify({
@@ -256,6 +307,8 @@ async function setup(ctx: Plugin.Context) {
         anthropic: mergeProvider(prev?.anthropic, anthropic),
         meta: mergeProvider(prev?.meta, meta),
         openai: mergeProvider(prev?.openai, openai),
+        kimi: mergeProvider(prev?.kimi, kimi),
+        kimiCn: mergeProvider(prev?.kimiCn, kimiCn),
       }),
     ) as Snapshot;
   };

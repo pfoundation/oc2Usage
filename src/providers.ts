@@ -8,6 +8,10 @@ export const ANTHROPIC_USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 export const META_RESPONSES_URL = "https://api.meta.ai/v1/responses";
 export const META_PROBE_MODEL = "muse-spark-1.3";
 export const OPENAI_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
+export const KIMI_GLOBAL_USAGE_URL = "https://api.kimi.ai/coding/v1/usages";
+export const KIMI_CN_USAGE_URL = "https://api.kimi.com/coding/v1/usages";
+export const KIMI_ENV_ERROR =
+  "KIMI_API_KEY is region-ambiguous; connect Kimi For Coding (kimi.ai or kimi.com) with /connect";
 export const OPENAI_SESSION_WINDOW_SECONDS = 18_000;
 export const OPENAI_WEEKLY_WINDOW_SECONDS = 604_800;
 export const ANTHROPIC_OAUTH_HEADERS = {
@@ -592,5 +596,179 @@ export function parseOpenAI(
     resetsAt: picked.resetsAt,
     label: rolling ? "5h" : "week",
     product: "ChatGPT",
+  };
+}
+
+/** Both Kimi integrations expose KIMI_API_KEY, so env auth has no region. */
+export function kimiConnectionError(connection: unknown): string | undefined {
+  const rec = asRecord(connection);
+  return rec?.type === "env" && rec.name === "KIMI_API_KEY"
+    ? KIMI_ENV_ERROR
+    : undefined;
+}
+
+function kimiPercent(value: number): number {
+  return Math.min(100, Math.max(0, value));
+}
+
+function kimiRatioWindow(value: unknown): WindowInfo | undefined {
+  const rec = asRecord(value);
+  if (!rec) return undefined;
+  const ratio = asFloat(rec.used_ratio ?? rec.usedRatio);
+  const resetsAt = asString(rec.reset_time ?? rec.resetAt);
+  if (ratio === undefined && !resetsAt) return undefined;
+  const window: WindowInfo = { status: "ok" };
+  if (ratio !== undefined) window.percent = kimiPercent(ratio * 100);
+  if (resetsAt) window.resetsAt = resetsAt;
+  return window;
+}
+
+function kimiCounterWindow(value: unknown): WindowInfo | undefined {
+  const rec = asRecord(value);
+  if (!rec) return undefined;
+  const limit = asFloat(rec.limit);
+  const remaining = asFloat(rec.remaining);
+  const used =
+    asFloat(rec.used) ??
+    (limit !== undefined && remaining !== undefined
+      ? limit - remaining
+      : undefined);
+  const resetsAt = asString(rec.resetTime ?? rec.reset_time);
+  if (used === undefined || limit === undefined || limit <= 0) return undefined;
+  const window: WindowInfo = {
+    status: "ok",
+    percent: kimiPercent((used / limit) * 100),
+  };
+  if (resetsAt) window.resetsAt = resetsAt;
+  return window;
+}
+
+type KimiWindowKind = "rolling" | "weekly";
+
+function kimiLimitKind(value: unknown): KimiWindowKind | undefined {
+  const rec = asRecord(value);
+  const duration = asFloat(rec?.duration);
+  const unit = asString(rec?.timeUnit)?.toUpperCase();
+  if (duration === undefined || duration <= 0) return undefined;
+  const minutes =
+    unit === "TIME_UNIT_MINUTE"
+      ? duration
+      : unit === "TIME_UNIT_HOUR"
+        ? duration * 60
+        : unit === "TIME_UNIT_DAY"
+          ? duration * 1_440
+          : undefined;
+  if (minutes === 300) return "rolling";
+  if (minutes === 10_080) return "weekly";
+  return undefined;
+}
+
+function kimiCounters(
+  root: Json,
+): Record<KimiWindowKind, WindowInfo | undefined> {
+  const out: Record<KimiWindowKind, WindowInfo | undefined> = {
+    rolling: undefined,
+    weekly: undefined,
+  };
+  if (!Array.isArray(root.limits)) return out;
+  for (const item of root.limits) {
+    const rec = asRecord(item);
+    const kind = kimiLimitKind(rec?.window);
+    if (!kind || out[kind]) continue;
+    out[kind] = kimiCounterWindow(rec?.detail);
+  }
+  return out;
+}
+
+function kimiResetsNear(a?: string, b?: string): boolean {
+  if (!a || !b) return false;
+  const left = Date.parse(a);
+  const right = Date.parse(b);
+  if (Number.isNaN(left) || Number.isNaN(right)) return false;
+  return Math.abs(left - right) <= 120_000;
+}
+
+function kimiPreferredWindow(
+  summary: WindowInfo | undefined,
+  counter: WindowInfo | undefined,
+  allowCounter = true,
+): WindowInfo | undefined {
+  if (!allowCounter) return summary;
+  if (!summary) return counter;
+  if (!counter || typeof counter.percent !== "number") return summary;
+  if (
+    summary.percent === undefined ||
+    (summary.percent === 0 && counter.percent > 0)
+  ) {
+    return counter;
+  }
+  return summary;
+}
+
+/** Parse Kimi For Coding GET /coding/v1/usages (API-key and CLI envelopes). */
+export function parseKimi(status: number, body: unknown): ProviderInfo {
+  if (status === 401 || status === 403)
+    return { status: "error", error: "unauthorized" };
+  if (status === 429) return { status: "rate-limited", error: "rate limited" };
+  if (status < 200 || status >= 300) {
+    return { status: "error", error: `HTTP ${status}` };
+  }
+
+  const outer = asRecord(body);
+  if (!outer) return { status: "error", error: "unrecognized payload" };
+  let root = outer;
+  let recognized = false;
+  if (outer.code !== undefined || outer.data !== undefined) {
+    const code = asFloat(outer.code);
+    if (code !== undefined && code !== 0) {
+      return { status: "error", error: `Kimi API code ${code}` };
+    }
+    const data = asRecord(outer.data);
+    if (!data) return { status: "error", error: "unrecognized payload" };
+    const kind = asString(data.kind);
+    if (kind && kind !== "ok") {
+      return { status: "error", error: `Kimi quota ${kind}` };
+    }
+    const quota = asRecord(data.quota);
+    if (!quota) return { status: "error", error: "unrecognized payload" };
+    root = quota;
+    recognized = kind === "ok";
+  }
+
+  const usages = asRecord(root.usages);
+  recognized ||= Boolean(
+    usages || root.usage !== undefined || Array.isArray(root.limits),
+  );
+  if (!recognized) return { status: "error", error: "unrecognized payload" };
+
+  const counters = kimiCounters(root);
+  const rolling = kimiPreferredWindow(
+    kimiRatioWindow(usages?.limit_5h ?? usages?.limit5h),
+    counters.rolling,
+  );
+  const weeklySummary = kimiRatioWindow(usages?.limit_7d ?? usages?.limit7d);
+  const topWeeklyCounter = kimiCounterWindow(root.usage);
+  const hasUsages = Boolean(usages && Object.keys(usages).length > 0);
+  const allowTopWeeklyCounter =
+    !hasUsages ||
+    kimiResetsNear(weeklySummary?.resetsAt, topWeeklyCounter?.resetsAt);
+  const weeklyCounter =
+    (allowTopWeeklyCounter ? topWeeklyCounter : undefined) ?? counters.weekly;
+  const weekly = kimiPreferredWindow(weeklySummary, weeklyCounter);
+  const monthly =
+    kimiRatioWindow(usages?.limit_month_code ?? usages?.limitMonthCode) ??
+    kimiRatioWindow(usages?.limit_month_total ?? usages?.limitMonthTotal);
+  const picked = [rolling, weekly, monthly].find(
+    (window) => typeof window?.percent === "number",
+  );
+  if (!picked || typeof picked.percent !== "number") return { status: "ok" };
+  return {
+    status: "ok",
+    rolling,
+    weekly,
+    monthly,
+    percent: picked.percent,
+    resetsAt: picked.resetsAt,
+    label: picked === rolling ? "5h" : picked === weekly ? "week" : "month",
   };
 }
