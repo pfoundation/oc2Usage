@@ -13,6 +13,8 @@ import {
   GROK_WINDOW_LABELS,
   isFailed,
   isPayg,
+  isProviderVisible,
+  KIMI_WINDOW_LABELS,
   mergeProvider,
   META_WINDOW_LABELS,
   OPENAI_WINDOW_LABELS,
@@ -27,7 +29,10 @@ import {
 import { Usage } from "./rpc.ts";
 
 type Card = {
-  key: keyof Pick<Snapshot, "grok" | "go" | "anthropic" | "meta" | "openai">;
+  key: keyof Pick<
+    Snapshot,
+    "grok" | "go" | "anthropic" | "meta" | "openai" | "kimi" | "kimiCn"
+  >;
   name: string;
   labels: WindowLabels;
 };
@@ -38,6 +43,8 @@ const CARDS: Card[] = [
   { key: "anthropic", name: "Anthropic", labels: ANTHROPIC_WINDOW_LABELS },
   { key: "meta", name: "Meta", labels: META_WINDOW_LABELS },
   { key: "openai", name: "OpenAI", labels: OPENAI_WINDOW_LABELS },
+  { key: "kimi", name: "Kimi (kimi.ai)", labels: KIMI_WINDOW_LABELS },
+  { key: "kimiCn", name: "Kimi (kimi.com)", labels: KIMI_WINDOW_LABELS },
 ];
 
 function readStore<T>(value: T | (() => T)): T {
@@ -89,6 +96,8 @@ export function UsageDialog() {
   const [busy, setBusy] = createSignal(false);
   const colors = () => themeColors(context.theme);
   const snap = () => asSnapshot(readStore(snapshot));
+  const visibleCards = () =>
+    CARDS.filter((card) => isProviderVisible(snap()[card.key]));
 
   const timer = setInterval(() => setNow(Date.now()), 1000);
   onCleanup(() => clearInterval(timer));
@@ -101,6 +110,8 @@ export function UsageDialog() {
       draft.anthropic = mergeProvider(draft.anthropic, next.anthropic);
       draft.meta = mergeProvider(draft.meta, next.meta);
       draft.openai = mergeProvider(draft.openai, next.openai);
+      draft.kimi = mergeProvider(draft.kimi, next.kimi);
+      draft.kimiCn = mergeProvider(draft.kimiCn, next.kimiCn);
     });
   };
 
@@ -163,7 +174,10 @@ export function UsageDialog() {
           esc
         </text>
       </box>
-      <For each={CARDS}>
+      <Show when={visibleCards().length === 0}>
+        <text fg={colors().muted}>No providers connected</text>
+      </Show>
+      <For each={visibleCards()}>
         {(card) => {
           const provider = () => snap()[card.key];
           const rows = () => providerDetailWindows(provider(), card.labels);

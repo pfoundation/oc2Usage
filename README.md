@@ -17,6 +17,8 @@ meta 2/0%
 meta payg
 openai 12/38%
 openai payg
+kimi 12/38/50%
+kimi-cn 5%
 ```
 
 ## Providers
@@ -30,8 +32,10 @@ The plugin reads credentials from OpenCode's own connections (`/connect`). There
 | OpenCode Go | `opencode-go`                       | 5h, week, month                                                                                                                                                          |
 | Meta        | `meta` (Model API key)              | 5h subscription prompts, week (subscription only; pay-as-you-go shows `meta payg`)                                                                                       |
 | OpenAI      | `openai` (ChatGPT OAuth or API key) | 5h, week Codex windows under the ChatGPT plan (classified by window length, so weekly-only plans show correctly); API keys show `openai payg`                            |
+| Kimi        | `kimi-code-plan-global` (kimi.ai)   | 5h, legacy plan week, month; subscription API keys fetch quota normally                                                                                                  |
+| Kimi CN     | `kimi-code-plan-cn` (kimi.com)      | 5h, legacy plan week, month; independent mainland-China connection and quota                                                                                             |
 
-Unconnected providers are omitted.
+Unconnected providers are omitted. Kimi requires a saved regional `/connect` credential: both integrations use the same `KIMI_API_KEY` environment variable, so env-only auth cannot identify the correct regional host and is not queried.
 
 ## Install
 
@@ -98,14 +102,16 @@ The plugin sends the matching connection token only to that provider's own API h
 - `https://opencode.ai/zen/go/v1/usage`
 - `https://api.meta.ai/v1/responses`
 - `https://chatgpt.com/backend-api/wham/usage`
+- `https://api.kimi.ai/coding/v1/usages`
+- `https://api.kimi.com/coding/v1/usages`
 
-Anthropic API keys (`/connect` key or `ANTHROPIC_API_KEY`) have no subscription quota, so no request is made and the footer shows `claude payg`. OpenAI API keys likewise skip the ChatGPT usage endpoint and show `openai payg`; pasted ChatGPT JWT access tokens are treated as OAuth.
+Anthropic API keys (`/connect` key or `ANTHROPIC_API_KEY`) have no subscription quota, so no request is made and the footer shows `claude payg`. OpenAI API keys likewise skip the ChatGPT usage endpoint and show `openai payg`; pasted ChatGPT JWT access tokens are treated as OAuth. Kimi For Coding API keys are subscription credentials and are sent only to their saved connection's regional host.
 
 Meta has no quota endpoint: the plugin sends a minimal streaming probe (`muse-spark-1.3`, ~25 tokens) and reads only the `response.subscription_usage` SSE event — the same event Muse Code's `/usage` reads. The completion text is discarded and the response body is never logged. On pay-as-you-go keys there is no subscription event, so the footer shows `meta payg`.
 
 Requests send `User-Agent: usageTrackerWidget/0.3.1`.
 
-The Anthropic OAuth usage endpoint, the Grok billing endpoint, and the ChatGPT `wham/usage` endpoint are undocumented and may change. This plugin is not affiliated with Anthropic, xAI, OpenAI, Meta, or OpenCode.
+The Anthropic OAuth usage endpoint, the Grok billing endpoint, the ChatGPT `wham/usage` endpoint, and the Kimi `/coding/v1/usages` endpoint are undocumented and may change. This plugin is not affiliated with Anthropic, xAI, OpenAI, Meta, Moonshot AI, or OpenCode.
 
 ## Compatibility
 
