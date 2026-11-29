@@ -70,6 +70,8 @@ const snap = {
   anthropic,
   meta: { status: "pending" },
   openai: { status: "pending" },
+  kimi: { status: "pending" },
+  kimiCn: { status: "pending" },
 };
 
 describe("parseGo / pickGoWindow", () => {

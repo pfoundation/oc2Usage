@@ -52,8 +52,19 @@ const snapshotSchema = {
     anthropic: providerSchema,
     meta: providerSchema,
     openai: providerSchema,
+    kimi: providerSchema,
+    kimiCn: providerSchema,
   },
-  required: ["fetchedAt", "grok", "go", "anthropic", "meta", "openai"],
+  required: [
+    "fetchedAt",
+    "grok",
+    "go",
+    "anthropic",
+    "meta",
+    "openai",
+    "kimi",
+    "kimiCn",
+  ],
   additionalProperties: false,
 } as const;
 
