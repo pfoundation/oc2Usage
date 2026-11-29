@@ -29,6 +29,7 @@ Run `bun test` and `bun run typecheck` before committing. There is no build step
 | `src/usage-dialog.tsx`  | `/usage` dialog                                            |
 | `src/sessions.ts`       | Pure session-list helpers                                  |
 | `test/format.test.ts`   | `bun:test`                                                 |
+| `test/go.test.ts`       | Go unified-connection fallback / precedence / expired keys |
 | `test/meta.test.ts`     | Meta SSE extract / parse / footer                          |
 | `test/openai.test.ts`   | wham/usage parse / account id / footer                     |
 | `test/sessions.test.ts` | Session-list helpers                                       |
@@ -54,7 +55,7 @@ Run `bun test` and `bun run typecheck` before committing. There is no build step
 - Meta: `POST https://api.meta.ai/v1/responses` (minimal streaming probe, reads only the `response.subscription_usage` SSE event)
 - OpenAI: `https://chatgpt.com/backend-api/wham/usage` (ChatGPT OAuth + `ChatGPT-Account-Id` header; windows classified by `limit_window_seconds`)
 
-Tokens come from OpenCode connections (`xai`, `opencode-go`, `anthropic`, `meta`, `openai`). Anthropic/OpenAI `type: "key"` credentials skip the endpoint and report `payg` (`isApiKeyCredential` in `src/providers.ts`). Bump `USER_AGENT` in `src/providers.ts` with each release.
+Tokens come from OpenCode connections (`xai`, `opencode-go` with unified `opencode` fallback, `anthropic`, `meta`, `openai`). Anthropic/OpenAI `type: "key"` credentials skip the endpoint and report `payg` (`isApiKeyCredential` in `src/providers.ts`). Bump `USER_AGENT` in `src/providers.ts` with each release.
 
 ## Local load
 

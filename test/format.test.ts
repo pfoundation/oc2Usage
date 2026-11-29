@@ -82,6 +82,23 @@ describe("parseGo / pickGoWindow", () => {
   test("403 is missing", () => {
     expect(parseGo(403, {}).status).toBe("missing");
   });
+
+  test("expired key response explains how to reconnect", () => {
+    expect(
+      parseGo(401, {
+        error: {
+          type: "authentication_error",
+          code: "api_key_expired",
+          message: "This API key has expired.",
+        },
+      }),
+    ).toEqual({
+      status: "error",
+      error:
+        "OpenCode Go API key expired; create a new personal API key in OpenCode Console and reconnect with /connect",
+    });
+    expect(parseGo(401, {}).error).toBe("unauthorized");
+  });
 });
 
 describe("parseGrok", () => {

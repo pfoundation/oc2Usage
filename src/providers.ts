@@ -86,7 +86,17 @@ export async function fetchJson(
 }
 
 export function parseGo(status: number, body: unknown): ProviderInfo {
-  if (status === 401) return { status: "error", error: "unauthorized" };
+  if (status === 401) {
+    const apiError = asRecord(asRecord(body)?.error);
+    if (asString(apiError?.code) === "api_key_expired") {
+      return {
+        status: "error",
+        error:
+          "OpenCode Go API key expired; create a new personal API key in OpenCode Console and reconnect with /connect",
+      };
+    }
+    return { status: "error", error: "unauthorized" };
+  }
   if (status === 403) return { status: "missing", error: "no Go subscription" };
   if (status === 429) return { status: "rate-limited", error: "rate limited" };
   if (status < 200 || status >= 300) {
