@@ -1,6 +1,6 @@
 type DialogPresenter<T> = {
   show: (render: () => T) => void;
-  set: (options: { size: "medium"; centered: boolean }) => void;
+  set: (options: { size: "medium" | "large"; centered: boolean }) => void;
 };
 
 /** OpenCode show() resets centering, so presentation options must follow it. */
@@ -9,7 +9,7 @@ export function presentUsageDialog<T>(
   render: () => T,
 ): void {
   dialog.show(render);
-  dialog.set({ size: "medium", centered: true });
+  dialog.set({ size: "large", centered: true });
 }
 
 /** Keep the usage header/footer visible and one row of vertical slack. */

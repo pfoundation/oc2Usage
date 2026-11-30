@@ -7,48 +7,31 @@ import { usageCardsMaxHeight } from "./dialog-layout.ts";
 import {
   asSnapshot,
   canFetch,
-  ANTHROPIC_WINDOW_LABELS,
   emptySnapshot,
   formatFetchedAt,
   formatReset,
-  GO_WINDOW_LABELS,
-  GROK_WINDOW_LABELS,
   isFailed,
   isPayg,
   isProviderVisible,
-  KIMI_WINDOW_LABELS,
   mergeProvider,
-  META_WINDOW_LABELS,
-  OPENAI_WINDOW_LABELS,
   PAYG_MESSAGE,
   percentTone,
   providerDetailWindows,
   usageBar,
   type ProviderInfo,
   type Snapshot,
-  type WindowLabels,
 } from "./format.ts";
 import { Usage } from "./rpc.ts";
 import { dialogTheme, themeColors } from "./theme.ts";
-
-type Card = {
-  key: keyof Pick<
-    Snapshot,
-    "grok" | "go" | "anthropic" | "meta" | "openai" | "kimi" | "kimiCn"
-  >;
-  name: string;
-  labels: WindowLabels;
-};
-
-const CARDS: Card[] = [
-  { key: "grok", name: "Grok", labels: GROK_WINDOW_LABELS },
-  { key: "go", name: "OpenCode Go", labels: GO_WINDOW_LABELS },
-  { key: "anthropic", name: "Anthropic", labels: ANTHROPIC_WINDOW_LABELS },
-  { key: "meta", name: "Meta", labels: META_WINDOW_LABELS },
-  { key: "openai", name: "OpenAI", labels: OPENAI_WINDOW_LABELS },
-  { key: "kimi", name: "Kimi (kimi.ai)", labels: KIMI_WINDOW_LABELS },
-  { key: "kimiCn", name: "Kimi (kimi.com)", labels: KIMI_WINDOW_LABELS },
-];
+import { USAGE_CARDS } from "./usage-providers.ts";
+import { UsageTable, UsageTableHeader } from "./usage-table.tsx";
+import {
+  buildUsageTable,
+  nextUsageView,
+  usageTableFits,
+  usageTableViewportHeight,
+  type UsageView,
+} from "./usage-table.ts";
 
 function readStore<T>(value: T | (() => T)): T {
   return typeof value === "function" ? (value as () => T)() : value;
@@ -79,9 +62,26 @@ export function UsageDialog() {
   const colors = () => themeColors(dialogTheme(context.theme));
   const snap = () => asSnapshot(readStore(snapshot));
   const visibleCards = () =>
-    CARDS.filter((card) => isProviderVisible(snap()[card.key]));
+    USAGE_CARDS.filter((card) => isProviderVisible(snap()[card.key]));
   const dimensions = useTerminalDimensions();
   const cardsMaxHeight = () => usageCardsMaxHeight(dimensions().height);
+  const [view, setView] = context.storage.memory("usageView", {
+    initial: { view: "table" as UsageView },
+  });
+  const selectedView = () => readStore(view).view;
+  const tableModel = () => buildUsageTable(visibleCards(), snap());
+  const tableAvailable = () =>
+    usageTableFits(dimensions().width, tableModel().columns.length);
+  const currentView = (): UsageView =>
+    selectedView() === "table" && tableAvailable() ? "table" : "cards";
+  const viewportHeight = () =>
+    currentView() === "table"
+      ? usageTableViewportHeight(dimensions().height)
+      : cardsMaxHeight();
+  const toggleView = () =>
+    setView((draft: { view: UsageView }) => {
+      draft.view = nextUsageView(draft.view);
+    });
 
   const timer = setInterval(() => setNow(Date.now()), 1000);
   onCleanup(() => clearInterval(timer));
@@ -119,20 +119,27 @@ export function UsageDialog() {
     return canFetch(t, now());
   };
 
-  context.keymap.layer(() => ({
-    mode: "global" as const,
-    priority: 50,
-    commands: canRefreshNow()
-      ? [
-          {
-            id: "oc.usage.refresh",
-            title: "Refresh usage",
-            bind: "r",
-            run: () => void refresh(),
-          },
-        ]
-      : [],
-  }));
+  context.keymap.layer(() => {
+    const commands = [];
+    if (canRefreshNow()) {
+      commands.push({
+        id: "oc.usage.refresh",
+        title: "Refresh usage",
+        bind: "r",
+        run: () => void refresh(),
+      });
+    }
+    if (tableAvailable()) {
+      commands.push({
+        id: "oc.usage.view",
+        title:
+          selectedView() === "table" ? "Show card view" : "Show table view",
+        bind: "v",
+        run: toggleView,
+      });
+    }
+    return { mode: "global" as const, priority: 50, commands };
+  });
 
   const toneFg = (percent: number) => {
     const tone = percentTone(percent);
@@ -158,81 +165,96 @@ export function UsageDialog() {
           esc
         </text>
       </box>
+      <Show when={currentView() === "table" && tableModel().columns.length > 0}>
+        <UsageTableHeader columns={tableModel().columns} colors={colors()} />
+      </Show>
       <scrollbox
         id="usage-cards-scroll"
         focused
-        maxHeight={cardsMaxHeight()}
+        maxHeight={viewportHeight()}
         contentOptions={{ minHeight: 0 }}
         scrollbarOptions={{ visible: false }}
       >
-        <box gap={1}>
-          <Show when={visibleCards().length === 0}>
-            <text fg={colors().muted}>No providers connected</text>
-          </Show>
-          <For each={visibleCards()}>
-            {(card) => {
-              const provider = () => snap()[card.key];
-              const rows = () => providerDetailWindows(provider(), card.labels);
-              return (
-                <box
-                  border
-                  borderStyle="rounded"
-                  borderColor={colors().border}
-                  title={cardTitle(card.name, provider())}
-                  titleColor={colors().defaultFg}
-                  padding={1}
-                  gap={0}
-                >
-                  <Show
-                    when={rows().length > 0}
-                    fallback={
-                      <text fg={colors().muted}>
-                        {isPayg(card.key, provider())
-                          ? PAYG_MESSAGE
-                          : statusMessage(provider())}
-                      </text>
-                    }
-                  >
-                    <box flexDirection="row">
-                      <text width={8} fg={colors().muted} wrapMode="none">
-                        Window
-                      </text>
-                      <text width={18} fg={colors().muted} wrapMode="none">
-                        Used
-                      </text>
-                      <text width={8} fg={colors().muted} wrapMode="none">
-                        Resets
-                      </text>
-                    </box>
-                    <For each={rows()}>
-                      {(row) => (
-                        <box flexDirection="row">
-                          <text
-                            width={8}
-                            fg={colors().defaultFg}
-                            wrapMode="none"
-                          >
-                            {row.label}
+        <Show
+          when={currentView() === "table"}
+          fallback={
+            <box gap={1}>
+              <Show when={visibleCards().length === 0}>
+                <text fg={colors().muted}>No providers connected</text>
+              </Show>
+              <For each={visibleCards()}>
+                {(card) => {
+                  const provider = () => snap()[card.key];
+                  const rows = () =>
+                    providerDetailWindows(provider(), card.labels);
+                  return (
+                    <box
+                      border
+                      borderStyle="rounded"
+                      borderColor={colors().border}
+                      title={cardTitle(card.name, provider())}
+                      titleColor={colors().defaultFg}
+                      padding={1}
+                      gap={0}
+                    >
+                      <Show
+                        when={rows().length > 0}
+                        fallback={
+                          <text fg={colors().muted}>
+                            {isPayg(card.key, provider())
+                              ? PAYG_MESSAGE
+                              : statusMessage(provider())}
                           </text>
-                          <text
-                            width={18}
-                            fg={toneFg(row.percent)}
-                            wrapMode="none"
-                          >
-                            {`${usageBar(row.percent)} ${String(Math.round(row.percent)).padStart(3)}%`}
+                        }
+                      >
+                        <box flexDirection="row">
+                          <text width={8} fg={colors().muted} wrapMode="none">
+                            Window
+                          </text>
+                          <text width={18} fg={colors().muted} wrapMode="none">
+                            Used
                           </text>
                           <text width={8} fg={colors().muted} wrapMode="none">
-                            {formatReset(row.resetsAt) || "—"}
+                            Resets
                           </text>
                         </box>
-                      )}
-                    </For>
-                  </Show>
-                </box>
-              );
-            }}
-          </For>
-        </box>
+                        <For each={rows()}>
+                          {(row) => (
+                            <box flexDirection="row">
+                              <text
+                                width={8}
+                                fg={colors().defaultFg}
+                                wrapMode="none"
+                              >
+                                {row.label}
+                              </text>
+                              <text
+                                width={18}
+                                fg={toneFg(row.percent)}
+                                wrapMode="none"
+                              >
+                                {`${usageBar(row.percent)} ${String(Math.round(row.percent)).padStart(3)}%`}
+                              </text>
+                              <text
+                                width={8}
+                                fg={colors().muted}
+                                wrapMode="none"
+                              >
+                                {formatReset(row.resetsAt) || "—"}
+                              </text>
+                            </box>
+                          )}
+                        </For>
+                      </Show>
+                    </box>
+                  );
+                }}
+              </For>
+            </box>
+          }
+        >
+          <UsageTable model={tableModel()} colors={colors()} now={now()} />
+        </Show>
       </scrollbox>
       <box flexDirection="row" justifyContent="space-between">
         <Show when={snap().fetchedAt}>
@@ -243,11 +265,18 @@ export function UsageDialog() {
         <Show when={busy()}>
           <text fg={colors().muted}>refreshing...</text>
         </Show>
-        <Show when={!busy() && canRefreshNow()}>
-          <text fg={colors().defaultFg} onMouseUp={() => void refresh()}>
-            r <span style={{ fg: colors().muted }}>refresh</span>
-          </text>
-        </Show>
+        <box flexDirection="row" gap={2}>
+          <Show when={tableAvailable()}>
+            <text fg={colors().defaultFg} onMouseUp={toggleView}>
+              v {selectedView() === "table" ? "cards" : "table"}
+            </text>
+          </Show>
+          <Show when={!busy() && canRefreshNow()}>
+            <text fg={colors().defaultFg} onMouseUp={() => void refresh()}>
+              r <span style={{ fg: colors().muted }}>refresh</span>
+            </text>
+          </Show>
+        </box>
       </box>
     </box>
   );
