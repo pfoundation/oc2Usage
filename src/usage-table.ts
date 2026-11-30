@@ -21,6 +21,8 @@ const COLUMNS: UsageColumn[] = ["weekly", "rolling", "monthly", "other"];
 export type UsageTableRow = {
   id: string;
   label: string;
+  product?: string;
+  kind: "provider" | "scoped";
   cells: Partial<Record<UsageColumn, WindowRow>>;
   message?: string;
   failed: boolean;
@@ -60,6 +62,8 @@ export function buildUsageTable(
     const main: UsageTableRow = {
       id: card.key,
       label: card.name,
+      product: provider.product !== card.name ? provider.product : undefined,
+      kind: "provider",
       cells: {},
       failed: isFailed(provider),
     };
@@ -75,7 +79,8 @@ export function buildUsageTable(
       if (isSubRow) {
         subRows.push({
           id: `${card.key}:${window.id}:${window.label}`,
-          label: `  ${window.label || "usage"}`,
+          label: window.label || "usage",
+          kind: "scoped",
           cells: { [column]: window },
           failed: false,
         });
@@ -103,18 +108,53 @@ export function nextUsageView(view: UsageView): UsageView {
   return view === "table" ? "cards" : "table";
 }
 
-export function usageTableWidth(columnCount: number): number {
-  return (
-    USAGE_PROVIDER_COLUMN_WIDTH +
-    USAGE_WINDOW_COLUMN_WIDTH * Math.max(0, columnCount) +
-    USAGE_TABLE_CHROME_WIDTH
-  );
+export type UsageTableLayout = {
+  mode: "inline" | "stacked" | "cards";
+  providerWidth: number;
+  windowWidth: number;
+  gap: number;
+};
+
+/** Fit against the measured outer dialog width, reserving chrome and scrollbar. */
+export function usageTableLayout(
+  width: number,
+  columnCount: number,
+): UsageTableLayout {
+  if (columnCount <= 0) {
+    return { mode: "stacked", providerWidth: 18, windowWidth: 0, gap: 0 };
+  }
+  const usable = Math.max(0, width - 5);
+  for (const mode of ["inline", "stacked"] as const) {
+    const unitWidth = mode === "inline" ? 20 : 15;
+    for (const gap of [2, 1]) {
+      const required = 18 + columnCount * (gap + unitWidth);
+      if (usable >= required) {
+        return {
+          mode,
+          providerWidth: 18,
+          windowWidth: Math.floor(
+            (usable - 18 - columnCount * gap) / columnCount,
+          ),
+          gap,
+        };
+      }
+    }
+  }
+  return { mode: "cards", providerWidth: 18, windowWidth: 0, gap: 1 };
+}
+
+export function usageDialogSize(
+  columnCount: number,
+): "medium" | "large" | "xlarge" {
+  if (columnCount <= 1) return "medium";
+  if (columnCount <= 3) return "large";
+  return "xlarge";
 }
 
 export function usageTableFits(width: number, columnCount: number): boolean {
-  return width >= usageTableWidth(columnCount);
+  return usageTableLayout(width, columnCount).mode !== "cards";
 }
 
 export function usageTableViewportHeight(terminalHeight: number): number {
-  return Math.max(3, terminalHeight - 9);
+  return Math.max(3, terminalHeight - 10);
 }

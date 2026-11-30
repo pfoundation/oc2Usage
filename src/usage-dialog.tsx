@@ -1,8 +1,8 @@
 /** @jsxImportSource @opentui/solid */
-import { TextAttributes } from "@opentui/core";
+import { TextAttributes, type BoxRenderable } from "@opentui/core";
 import { usePlugin } from "@opencode/plugin/tui";
 import { useTerminalDimensions } from "@opentui/solid";
-import { For, Show, createSignal, onCleanup } from "solid-js";
+import { For, Show, createEffect, createSignal, onCleanup } from "solid-js";
 import { usageCardsMaxHeight } from "./dialog-layout.ts";
 import {
   asSnapshot,
@@ -28,7 +28,8 @@ import { UsageTable, UsageTableHeader } from "./usage-table.tsx";
 import {
   buildUsageTable,
   nextUsageView,
-  usageTableFits,
+  usageDialogSize,
+  usageTableLayout,
   usageTableViewportHeight,
   type UsageView,
 } from "./usage-table.ts";
@@ -70,8 +71,12 @@ export function UsageDialog() {
   });
   const selectedView = () => readStore(view).view;
   const tableModel = () => buildUsageTable(visibleCards(), snap());
-  const tableAvailable = () =>
-    usageTableFits(dimensions().width, tableModel().columns.length);
+  const [dialogWidth, setDialogWidth] = createSignal(0);
+  let root: BoxRenderable | undefined;
+  const measuredWidth = () => dialogWidth() || dimensions().width;
+  const tableLayout = () =>
+    usageTableLayout(measuredWidth(), tableModel().columns.length);
+  const tableAvailable = () => tableLayout().mode !== "cards";
   const currentView = (): UsageView =>
     selectedView() === "table" && tableAvailable() ? "table" : "cards";
   const viewportHeight = () =>
@@ -82,6 +87,14 @@ export function UsageDialog() {
     setView((draft: { view: UsageView }) => {
       draft.view = nextUsageView(draft.view);
     });
+
+  createEffect(() => {
+    const size =
+      currentView() === "table"
+        ? usageDialogSize(tableModel().columns.length)
+        : "large";
+    context.ui.dialog.set({ size, centered: true });
+  });
 
   const timer = setInterval(() => setNow(Date.now()), 1000);
   onCleanup(() => clearInterval(timer));
@@ -151,13 +164,21 @@ export function UsageDialog() {
 
   return (
     <box
+      ref={(node) => {
+        root = node;
+        setDialogWidth(node.width);
+      }}
+      onSizeChange={() => {
+        if (root) setDialogWidth(root.width);
+      }}
+      width="100%"
       paddingLeft={2}
       paddingRight={2}
       paddingTop={1}
       paddingBottom={1}
-      gap={1}
+      gap={0}
     >
-      <box flexDirection="row" justifyContent="space-between">
+      <box flexDirection="row" justifyContent="space-between" marginBottom={1}>
         <text attributes={TextAttributes.BOLD} fg={colors().defaultFg}>
           Usage limits
         </text>
@@ -166,14 +187,20 @@ export function UsageDialog() {
         </text>
       </box>
       <Show when={currentView() === "table" && tableModel().columns.length > 0}>
-        <UsageTableHeader columns={tableModel().columns} colors={colors()} />
+        <UsageTableHeader
+          columns={tableModel().columns}
+          colors={colors()}
+          layout={tableLayout()}
+        />
       </Show>
       <scrollbox
         id="usage-cards-scroll"
         focused
         maxHeight={viewportHeight()}
         contentOptions={{ minHeight: 0 }}
+        scrollX={false}
         scrollbarOptions={{ visible: false }}
+        horizontalScrollbarOptions={{ visible: false }}
       >
         <Show
           when={currentView() === "table"}
@@ -253,10 +280,15 @@ export function UsageDialog() {
             </box>
           }
         >
-          <UsageTable model={tableModel()} colors={colors()} now={now()} />
+          <UsageTable
+            model={tableModel()}
+            colors={colors()}
+            now={now()}
+            layout={tableLayout()}
+          />
         </Show>
       </scrollbox>
-      <box flexDirection="row" justifyContent="space-between">
+      <box flexDirection="row" justifyContent="space-between" marginTop={1}>
         <Show when={snap().fetchedAt}>
           <text fg={colors().muted}>
             Fetched {formatFetchedAt(snap().fetchedAt)}
@@ -276,6 +308,7 @@ export function UsageDialog() {
               r <span style={{ fg: colors().muted }}>refresh</span>
             </text>
           </Show>
+          <text fg={colors().muted}>↑↓ scroll</text>
         </box>
       </box>
     </box>
