@@ -29,6 +29,9 @@ Run `bun test` and `bun run typecheck` before committing. There is no build step
 | `src/dialog-layout.ts`       | Dialog centering / terminal-relative scroll sizing                |
 | `src/usage-chip.tsx`         | Footer slot                                                       |
 | `src/usage-dialog.tsx`       | `/usage` dialog                                                   |
+| `src/usage-providers.ts`     | Shared provider card definitions                                  |
+| `src/usage-table.ts`         | Table row model / view and sizing helpers                         |
+| `src/usage-table.tsx`        | Provider-by-window table rendering                                |
 | `src/sessions.ts`            | Pure session-list helpers                                         |
 | `test/format.test.ts`        | `bun:test`                                                        |
 | `test/go.test.ts`            | Go unified-connection fallback / precedence / expired keys        |
@@ -40,6 +43,7 @@ Run `bun test` and `bun run typecheck` before committing. There is no build step
 | `test/log.test.ts`           | Query log format / path                                           |
 | `test/gate.test.ts`          | Process-wide gate coalescing                                      |
 | `test/dialog-layout.test.ts` | Dialog call order / scroll viewport sizing                        |
+| `test/usage-table.test.ts`   | Table rows / scoped windows / view and sizing                     |
 
 ## IDs
 

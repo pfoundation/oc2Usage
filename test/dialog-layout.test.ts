@@ -11,13 +11,13 @@ describe("presentUsageDialog", () => {
       show: (render: () => string) => {
         calls.push(`show:${render()}`);
       },
-      set: (options: { size: "medium"; centered: boolean }) => {
+      set: (options: { size: "medium" | "large"; centered: boolean }) => {
         calls.push(`set:${options.size}:${options.centered}`);
       },
     };
 
     presentUsageDialog(dialog, () => "usage");
-    expect(calls).toEqual(["show:usage", "set:medium:true"]);
+    expect(calls).toEqual(["show:usage", "set:large:true"]);
   });
 });
 
