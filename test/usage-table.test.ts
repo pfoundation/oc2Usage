@@ -35,7 +35,7 @@ describe("buildUsageTable", () => {
     };
 
     const model = buildUsageTable(USAGE_CARDS, snapshot);
-    expect(model.columns).toEqual(["rolling", "weekly", "monthly"]);
+    expect(model.columns).toEqual(["weekly", "rolling", "monthly"]);
     expect(model.rows.map((row) => row.label)).toEqual([
       "Grok",
       "OpenCode Go",

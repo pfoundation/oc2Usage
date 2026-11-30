@@ -16,7 +16,7 @@ export type UsageColumn = "rolling" | "weekly" | "monthly" | "other";
 export const USAGE_PROVIDER_COLUMN_WIDTH = 18;
 export const USAGE_WINDOW_COLUMN_WIDTH = 18;
 const USAGE_TABLE_CHROME_WIDTH = 10;
-const COLUMNS: UsageColumn[] = ["rolling", "weekly", "monthly", "other"];
+const COLUMNS: UsageColumn[] = ["weekly", "rolling", "monthly", "other"];
 
 export type UsageTableRow = {
   id: string;
