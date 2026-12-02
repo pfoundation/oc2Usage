@@ -225,7 +225,7 @@ export function formatReset(iso?: string, now = Date.now()): string {
   const minutes = Math.round(ms / 60_000);
   if (minutes < 60) return `${Math.max(minutes, 1)}m`;
   const hours = Math.round(minutes / 60);
-  if (hours < 48) return `${hours}h`;
+  if (hours < 24) return `${hours}h`;
   return `${Math.round(hours / 24)}d`;
 }
 
