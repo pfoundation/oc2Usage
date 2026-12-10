@@ -12,7 +12,7 @@ import { UsageDialog } from "./gui/usage-dialog.tsx";
 
 /**
  * OpenCode Desktop part (`./gui-experimental`): a composer pill with the session model's usage, as the TUI footer
- * chip shows it, and the `/usage` (alias `/limits`) dialog. Takes the server part's id, `oc.usage`.
+ * chip shows it, and the `/limits` dialog. Takes the server part's id, `oc.usage`.
  */
 export default Plugin.define({
   i18n: {
@@ -53,15 +53,7 @@ export default Plugin.define({
       title: ctx.t("command.show"),
       group: ctx.t("command.group"),
       keywords: "usage limits quota",
-      slash: { name: "usage" },
-      run: show,
-    }));
-
-    ctx.add(Command, (): Command => ({
-      id: "limits",
-      title: ctx.t("command.show"),
-      hidden: true,
-      slash: { name: "limits", after: "usage" },
+      slash: { name: "limits" },
       run: show,
     }));
 

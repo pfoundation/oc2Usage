@@ -95,7 +95,7 @@ A failed refresh keeps the last good values. After 10 minutes without a successf
 The package's `./gui-experimental` export adds the same data to OpenCode Desktop. It uses the experimental GUI plugin API (`@opencode/plugin/gui`), which may change between releases.
 
 - **Composer pill** above the prompt, for the session's current model: the footer chip's text (`claude 8/28%`, `openai payg`), amber from 70% and red from 90% on the highest window. Click it for every window of that provider with its reset time, and **Open usage limits**. It is hidden for providers the plugin does not track.
-- **`/usage`** (alias `/limits`), also **Show usage limits** in the command palette: force-refreshes and opens a dialog with the table view: providers as rows, week / 5h / month as columns, scoped limits as sub-rows. **Refresh** is available 3 minutes after the last fetch.
+- **`/limits`**, also **Show usage limits** in the command palette: force-refreshes and opens a dialog with the table view: providers as rows, week / 5h / month as columns, scoped limits as sub-rows. **Refresh** is available 3 minutes after the last fetch.
 
 The `ctrl+w` session picker is TUI-only. Desktop follows the same refresh policy: it reads the server part's snapshot and its updates after each turn, and polls nothing itself.
 

@@ -1,6 +1,6 @@
 # AGENTS.md — `@pfoundation/oc2usage`
 
-OpenCode v2 plugin: provider usage limits in the TUI footer and a `/usage` dialog, plus an experimental OpenCode Desktop part (composer pill + `/usage` dialog).
+OpenCode v2 plugin: provider usage limits in the TUI footer and a `/usage` dialog, plus an experimental OpenCode Desktop part (composer pill + `/limits` dialog).
 
 ## Commands
 
@@ -40,7 +40,7 @@ The Desktop part uses `@opencode/plugin/gui` (DOM Solid, `jsxImportSource: solid
 | `src/gui.tsx`                 | Desktop GUI part (`exports` `./gui-experimental`, built)          |
 | `src/gui/pill.ts`             | Pure composer pill view (label / tone / rows)                     |
 | `src/gui/state.ts`            | Window snapshot state: RPC get + `updated` events                 |
-| `src/gui/usage-dialog.tsx`    | Desktop `/usage` dialog (table)                                   |
+| `src/gui/usage-dialog.tsx`    | Desktop `/limits` dialog (table)                                  |
 | `src/gui/styles.ts`           | Desktop dialog CSS (`Style`)                                      |
 | `scripts/check-gui-bundle.ts` | Fails the build on requires the desktop app does not provide      |
 | `vite.config.ts`              | `gui()` preset: `src/gui.tsx` -> `dist/gui-experimental.cjs`      |
@@ -59,18 +59,17 @@ The Desktop part uses `@opencode/plugin/gui` (DOM Solid, `jsxImportSource: solid
 
 ## IDs
 
-| Kind          | ID                                    |
-| ------------- | ------------------------------------- |
-| Server plugin | `oc.usage`                            |
-| CLI plugin    | `oc.usage.cli`                        |
-| RPC           | `ocUsage`                             |
-| Command       | `oc.usage.show`                       |
-| Command       | `oc.usage.sessions` (`ctrl+w`)        |
-| Slash         | `/usage` (alias `/limits`)            |
-| GUI part      | takes `oc.usage` (declares none)      |
-| GUI command   | `oc.usage.show` (`/usage`)            |
-| GUI command   | `oc.usage.limits` (`/limits`, hidden) |
-| GUI pill      | `usage`                               |
+| Kind          | ID                               |
+| ------------- | -------------------------------- |
+| Server plugin | `oc.usage`                       |
+| CLI plugin    | `oc.usage.cli`                   |
+| RPC           | `ocUsage`                        |
+| Command       | `oc.usage.show`                  |
+| Command       | `oc.usage.sessions` (`ctrl+w`)   |
+| Slash         | `/usage` (alias `/limits`)       |
+| GUI part      | takes `oc.usage` (declares none) |
+| GUI command   | `oc.usage.show` (`/limits`)      |
+| GUI pill      | `usage`                          |
 
 ## Endpoints
 

@@ -56,7 +56,7 @@ function UsageCell(props: { ctx: Context; window?: WindowRow; now: number }) {
   );
 }
 
-/** The `/usage` dialog: providers as rows, week / 5h / month as columns, as the TUI table shows them. */
+/** The Desktop `/limits` dialog: providers as rows, week / 5h / month as columns, as the TUI table shows them. */
 export function UsageDialog(props: {
   ctx: Context;
   state: UsageState;
