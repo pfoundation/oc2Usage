@@ -17,8 +17,6 @@ const COLUMN_KEYS: Record<UsageColumn, string> = {
   other: "column.other",
 };
 
-/** Scoped windows (Fable, Sonnet, extra usage…) are sub-rows: their ids are `<provider>:<window>:<label>`. */
-const isSubRow = (row: UsageTableRow) => row.id.includes(":");
 const hasCells = (row: UsageTableRow) => Object.keys(row.cells).length > 0;
 
 function UsageCell(props: { ctx: Context; window?: WindowRow; now: number }) {
@@ -58,7 +56,7 @@ function UsageCell(props: { ctx: Context; window?: WindowRow; now: number }) {
   );
 }
 
-/** The `/usage` dialog: providers as rows, 5h / week / month as columns, as the TUI table shows them. */
+/** The `/usage` dialog: providers as rows, week / 5h / month as columns, as the TUI table shows them. */
 export function UsageDialog(props: {
   ctx: Context;
   state: UsageState;
@@ -112,11 +110,16 @@ export function UsageDialog(props: {
                 <>
                   <tr
                     classList={{
-                      "oc-usage-sub": isSubRow(row),
+                      "oc-usage-sub": row.kind === "scoped",
                       "oc-usage-failed": row.failed,
                     }}
                   >
-                    <th scope="row">{row.label.trim()}</th>
+                    <th scope="row">
+                      {row.label}
+                      <Show when={row.product}>
+                        <span class="oc-usage-product"> · {row.product}</span>
+                      </Show>
+                    </th>
                     <Show
                       when={hasCells(row) || !row.message}
                       fallback={

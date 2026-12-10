@@ -3,7 +3,8 @@ import { emptySnapshot } from "../src/format.ts";
 import {
   buildUsageTable,
   nextUsageView,
-  usageTableFits,
+  usageDialogSize,
+  usageTableLayout,
   usageTableViewportHeight,
 } from "../src/usage-table.ts";
 import { USAGE_CARDS } from "../src/usage-providers.ts";
@@ -35,13 +36,13 @@ describe("buildUsageTable", () => {
     };
 
     const model = buildUsageTable(USAGE_CARDS, snapshot);
-    expect(model.columns).toEqual(["rolling", "weekly", "monthly"]);
+    expect(model.columns).toEqual(["weekly", "rolling", "monthly"]);
     expect(model.rows.map((row) => row.label)).toEqual([
       "Grok",
       "OpenCode Go",
       "Anthropic",
-      "  Fable",
-      "  extra",
+      "Fable",
+      "extra",
       "Meta",
       "OpenAI",
       "Kimi (kimi.ai)",
@@ -89,8 +90,8 @@ describe("buildUsageTable", () => {
       anthropic: { status: "ok", percent: 42, label: "Fable" },
     });
     expect(fallback.columns).toContain("other");
-    const fable = fallback.rows.find((row) => row.label === "  Fable");
-    const unlabeled = fallback.rows.find((row) => row.label === "  usage");
+    const fable = fallback.rows.find((row) => row.label === "Fable");
+    const unlabeled = fallback.rows.find((row) => row.label === "usage");
     expect(fable?.cells.other?.percent).toBe(42);
     expect(unlabeled?.cells.other?.percent).toBe(12);
   });
@@ -110,6 +111,7 @@ describe("buildUsageTable", () => {
     const grok = model.rows.find((row) => row.label === "Grok");
     const anthropic = model.rows.find((row) => row.label === "Anthropic");
     const meta = model.rows.find((row) => row.label === "Meta");
+    expect(anthropic?.product).toBe("Claude");
     expect(grok?.failed).toBe(true);
     expect(grok?.message).toBe("timeout");
     expect(grok?.cells.rolling?.percent).toBe(80);
@@ -127,14 +129,27 @@ describe("buildUsageTable", () => {
 });
 
 describe("table layout and view selection", () => {
-  test("fits only when terminal width covers the visible columns", () => {
-    expect(usageTableFits(82, 3)).toBe(true);
-    expect(usageTableFits(81, 3)).toBe(false);
-    expect(usageTableFits(64, 2)).toBe(true);
+  test("uses inline resets whenever the intact usage unit fits", () => {
+    expect(usageTableLayout(116, 4).mode).toBe("inline");
+    expect(usageTableLayout(88, 3).mode).toBe("inline");
   });
 
-  test("reserves an extra row for the table header", () => {
-    expect(usageTableViewportHeight(30)).toBe(21);
+  test("stacks resets before falling back to cards", () => {
+    expect(usageTableLayout(88, 4).mode).toBe("stacked");
+    expect(usageTableLayout(76, 3).mode).toBe("stacked");
+    expect(usageTableLayout(76, 4).mode).toBe("cards");
+  });
+
+  test("chooses dialog size from active column count", () => {
+    expect(usageDialogSize(0)).toBe("medium");
+    expect(usageDialogSize(1)).toBe("medium");
+    expect(usageDialogSize(2)).toBe("large");
+    expect(usageDialogSize(3)).toBe("large");
+    expect(usageDialogSize(4)).toBe("xlarge");
+  });
+
+  test("reserves space for the table header and rule", () => {
+    expect(usageTableViewportHeight(30)).toBe(20);
   });
 
   test("toggles between table and cards", () => {
