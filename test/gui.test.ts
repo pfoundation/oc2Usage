@@ -10,6 +10,7 @@ import {
   type Snapshot,
 } from "../src/format.ts";
 import { pillTone, pillView } from "../src/gui/pill.ts";
+import { SIDECAR, usageServerID } from "../src/gui/source.ts";
 
 const NOW = Date.parse("2026-09-01T12:00:00.000Z");
 const HOUR = 3_600_000;
@@ -186,5 +187,27 @@ describe("check-gui-bundle", () => {
 
   test("flags modules the desktop app does not provide", () => {
     expect(unprovidedRequires(code)).toEqual(["@opentui/core", "node:fs"]);
+  });
+});
+
+describe("usageServerID", () => {
+  const remote = "http://10.0.0.5:4096";
+
+  test("the desktop app's own server answers for its sessions and Home", () => {
+    expect(usageServerID(undefined, undefined)).toBe(SIDECAR);
+    expect(usageServerID(SIDECAR, undefined)).toBe(SIDECAR);
+    expect(usageServerID(SIDECAR, false)).toBe(SIDECAR);
+  });
+
+  test("a remote session reads its own server's usage", () => {
+    expect(usageServerID(remote, true)).toBe(remote);
+  });
+
+  test("a remote server stays selected while it loads", () => {
+    expect(usageServerID(remote, undefined)).toBe(remote);
+  });
+
+  test("falls back to the desktop app's server when the remote never answered", () => {
+    expect(usageServerID(remote, false)).toBe(SIDECAR);
   });
 });

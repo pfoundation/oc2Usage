@@ -39,7 +39,8 @@ The Desktop part uses `@opencode/plugin/gui` (DOM Solid, `jsxImportSource: solid
 | `src/sessions.ts`             | Pure session-list helpers                                         |
 | `src/gui.tsx`                 | Desktop GUI part (`exports` `./gui-experimental`, built)          |
 | `src/gui/pill.ts`             | Pure composer pill view (label / tone / rows)                     |
-| `src/gui/state.ts`            | Window snapshot state: RPC get + `updated` events                 |
+| `src/gui/state.ts`            | Per-server snapshot state: RPC get + `updated` events             |
+| `src/gui/source.ts`           | Which server answers: the session's, else the desktop sidecar     |
 | `src/gui/usage-dialog.tsx`    | Desktop `/limits` dialog (table)                                  |
 | `src/gui/styles.ts`           | Desktop dialog CSS (`Style`)                                      |
 | `scripts/check-gui-bundle.ts` | Fails the build on requires the desktop app does not provide      |
@@ -55,7 +56,7 @@ The Desktop part uses `@opencode/plugin/gui` (DOM Solid, `jsxImportSource: solid
 | `test/gate.test.ts`           | Process-wide gate coalescing                                      |
 | `test/dialog-layout.test.ts`  | Dialog call order / scroll viewport sizing                        |
 | `test/usage-table.test.ts`    | Table rows / scoped windows / view and sizing                     |
-| `test/gui.test.ts`            | Pill view / `mergeSnapshot` / bundle require check                |
+| `test/gui.test.ts`            | Pill view / `mergeSnapshot` / server choice / bundle check        |
 
 ## IDs
 

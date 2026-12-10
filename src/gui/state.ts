@@ -1,5 +1,12 @@
 import { createKeyed, type Context } from "@opencode/plugin/gui";
-import { createSignal, onCleanup, type Accessor } from "solid-js";
+import {
+  createRoot,
+  createSignal,
+  getOwner,
+  onCleanup,
+  type Accessor,
+  type Setter,
+} from "solid-js";
 import {
   asSnapshot,
   canFetch,
@@ -8,6 +15,7 @@ import {
   type Snapshot,
 } from "../format.ts";
 import { Usage } from "../rpc.ts";
+import { usageServerID, SIDECAR } from "./source.ts";
 
 const TICK_MS = 30_000;
 
@@ -20,31 +28,57 @@ export type UsageState = {
   /** Not busy, and the last fetch is at least 3 minutes old, as in the TUI dialog. */
   canRefresh(): boolean;
   refresh(force: boolean): Promise<void>;
+  /** The server's name, for a server other than the desktop app's own. */
+  serverName: Accessor<string | undefined>;
+  /** Undefined until the server first answers; true once its `ocUsage` RPC answered, false while it never has. */
+  available: Accessor<boolean | undefined>;
+};
+
+export type UsageHub = {
+  now: Accessor<number>;
+  /**
+   * The usage of a session's server, from that server's `oc.usage` server part and its provider connections. Falls
+   * back to the desktop app's own server while the session's server has never answered the RPC, e.g. when it does
+   * not load the plugin.
+   */
+  forServer(serverID: string | undefined): UsageState;
 };
 
 /**
- * The window's usage snapshot. Fetches once, then follows the server part's `updated` events (sent after each turn),
- * and subscribes again whenever the desktop app's own server reconnects or restarts. Call from the window setup: the
- * subscription and timer end with its owner.
+ * One server's usage snapshot. Fetches once, then follows the server part's `updated` events (sent after each turn),
+ * and subscribes again whenever that server reconnects or restarts.
  */
-export function createUsageState(ctx: Context): UsageState {
+function createServerUsage(
+  ctx: Context,
+  serverID: string,
+  now: Accessor<number>,
+  setNow: Setter<number>,
+): UsageState {
   const [snapshot, setSnapshot] = createSignal<Snapshot>(emptySnapshot());
-  const [now, setNow] = createSignal(Date.now());
   const [busy, setBusy] = createSignal(false);
+  const [available, setAvailable] = createSignal<boolean>();
+
+  const server = () => ctx.servers.get(serverID);
+  // The desktop app's own server is `ctx.client`; read every client where it is used: it changes on restart.
+  const client = () => (serverID === SIDECAR ? ctx.client : server()?.client);
 
   const write = (next: Snapshot) => {
     setSnapshot((prev) => mergeSnapshot(prev, next));
   };
 
   const refresh = async (force: boolean) => {
+    const current = client();
+    if (!current) return;
     if (force) {
       if (busy()) return;
       setBusy(true);
     }
     try {
-      write(asSnapshot(await ctx.client.rpc(Usage).get({ refresh: force })));
+      write(asSnapshot(await current.rpc(Usage).get({ refresh: force })));
+      setAvailable(true);
     } catch {
-      // Server unreachable or its RPC not registered yet: keep the last snapshot.
+      // Unreachable, or no `ocUsage` RPC there. A server that answered before keeps its last snapshot.
+      if (available() !== true) setAvailable(false);
     } finally {
       if (force) setBusy(false);
       setNow(Date.now());
@@ -52,12 +86,9 @@ export function createUsageState(ctx: Context): UsageState {
   };
 
   createKeyed(
-    () => ({
-      client: ctx.client,
-      connected: ctx.servers.get("sidecar")?.connected !== false,
-    }),
+    () => ({ client: client(), connected: server()?.connected !== false }),
     (key) => {
-      if (!key.connected) return;
+      if (!key.client || !key.connected) return;
       try {
         onCleanup(
           key.client
@@ -76,9 +107,6 @@ export function createUsageState(ctx: Context): UsageState {
     },
   );
 
-  const timer = setInterval(() => setNow(Date.now()), TICK_MS);
-  onCleanup(() => clearInterval(timer));
-
   return {
     snapshot,
     now,
@@ -89,5 +117,52 @@ export function createUsageState(ctx: Context): UsageState {
       return !Number.isFinite(at) || canFetch(at, now());
     },
     refresh,
+    serverName: () =>
+      serverID === SIDECAR ? undefined : (server()?.name ?? serverID),
+    available,
+  };
+}
+
+/**
+ * Usage per server, created on first use for the servers whose sessions show a pill or open the dialog. Call from
+ * the window setup: every subscription and the timer end with its owner.
+ */
+export function createUsageHub(ctx: Context): UsageHub {
+  const owner = getOwner();
+  const [now, setNow] = createSignal(Date.now());
+  const servers = new Map<string, { state: UsageState; dispose(): void }>();
+
+  const state = (serverID: string) => {
+    let entry = servers.get(serverID);
+    if (!entry) {
+      // Its own root, so a server's subscription outlives the pill render that first asked for it; the plugin's
+      // owner stays its context, and the cleanup below disposes it.
+      entry = createRoot(
+        (dispose) => ({
+          state: createServerUsage(ctx, serverID, now, setNow),
+          dispose,
+        }),
+        owner ?? undefined,
+      );
+      servers.set(serverID, entry);
+    }
+    return entry.state;
+  };
+
+  const timer = setInterval(() => setNow(Date.now()), TICK_MS);
+  onCleanup(() => {
+    clearInterval(timer);
+    for (const entry of servers.values()) entry.dispose();
+    servers.clear();
+  });
+
+  return {
+    now,
+    forServer: (serverID) => {
+      // Read the session's server first, so a server that answers later moves the view back to it.
+      const own =
+        serverID && serverID !== SIDECAR ? state(serverID) : undefined;
+      return state(usageServerID(serverID, own?.available()));
+    },
   };
 }

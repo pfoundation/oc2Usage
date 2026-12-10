@@ -67,12 +67,15 @@ export function UsageDialog(props: {
   const table = () => buildUsageTable(USAGE_CARDS, props.state.snapshot());
   const span = () => Math.max(1, table().columns.length);
   const fetched = () => formatFetchedAt(props.state.snapshot().fetchedAt);
+  const server = () => props.state.serverName();
 
   return (
     <ui.Dialog
       title={t("dialog.title")}
       description={
-        fetched() ? `${t("dialog.fetched")} ${fetched()}` : t("dialog.pending")
+        (fetched()
+          ? `${t("dialog.fetched")} ${fetched()}`
+          : t("dialog.pending")) + (server() ? ` · ${server()}` : "")
       }
       size="large"
       footer={

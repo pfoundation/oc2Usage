@@ -97,9 +97,11 @@ The package's `./gui-experimental` export adds the same data to OpenCode Desktop
 - **Composer pill** above the prompt, for the session's current model: the footer chip's text (`claude 8/28%`, `openai payg`), amber from 70% and red from 90% on the highest window. Click it for every window of that provider with its reset time, and **Open usage limits**. It is hidden for providers the plugin does not track.
 - **`/limits`**, also **Show usage limits** in the command palette: force-refreshes and opens a dialog with the table view: providers as rows, week / 5h / month as columns, scoped limits as sub-rows. **Refresh** is available 3 minutes after the last fetch.
 
+Usage comes from the server that runs the session, through its `oc.usage` server part and that server's own provider connections, so a session on a remote OpenCode server shows the remote's quotas (the dialog names the server). When the session's server does not answer the plugin's RPC, e.g. because it does not load the plugin, Desktop's own server answers with the connections on the Desktop machine.
+
 The `ctrl+w` session picker is TUI-only. Desktop follows the same refresh policy: it reads the server part's snapshot and its updates after each turn, and polls nothing itself.
 
-Desktop loads GUI parts only from the global `opencode.json(c)` on the machine that runs it. **Settings > Extensions > Plugins** lists `oc.usage` with a switch for its GUI. A local checkout needs `bun run build` first (`bun run dev:gui` rebuilds on change, and Desktop reloads the GUI on each rebuild).
+Desktop loads GUI parts only from the global `opencode.json(c)` on the machine that runs it, never from a remote server it connects to: install the plugin there too. **Settings > Extensions > Plugins** lists `oc.usage` with a switch for its GUI. A local checkout needs `bun run build` first (`bun run dev:gui` rebuilds on change, and Desktop reloads the GUI on each rebuild).
 
 ## Refresh policy
 
