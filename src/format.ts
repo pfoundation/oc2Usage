@@ -191,6 +191,20 @@ export function mergeProvider(
   return next;
 }
 
+/** Merges every provider with `mergeProvider`, keeping the last good values. */
+export function mergeSnapshot(prev: Snapshot, next: Snapshot): Snapshot {
+  return {
+    fetchedAt: next.fetchedAt || prev.fetchedAt,
+    grok: mergeProvider(prev.grok, next.grok),
+    go: mergeProvider(prev.go, next.go),
+    anthropic: mergeProvider(prev.anthropic, next.anthropic),
+    meta: mergeProvider(prev.meta, next.meta),
+    openai: mergeProvider(prev.openai, next.openai),
+    kimi: mergeProvider(prev.kimi, next.kimi),
+    kimiCn: mergeProvider(prev.kimiCn, next.kimiCn),
+  };
+}
+
 export const PAYG_MESSAGE = "pay-as-you-go (see usage dashboard)";
 
 /** Provider is connected and healthy but has no quota windows to report. */
