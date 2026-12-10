@@ -35,6 +35,10 @@ export const USAGE_STYLES = `
   font-weight: 400;
   opacity: 0.75;
 }
+.oc-usage-product {
+  font-weight: 400;
+  opacity: 0.6;
+}
 .oc-usage-table tr.oc-usage-failed th {
   color: #dc2626;
 }
