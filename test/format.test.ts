@@ -10,6 +10,7 @@ import {
   formatFetchedAt,
   formatFooter,
   formatRemainingGlyph,
+  formatReset,
   formatWindowPercents,
   footerView,
   isFableModel,
@@ -285,6 +286,20 @@ describe("providerDetailWindows", () => {
         .map((r) => r.label)
         .join(","),
     ).toBe("5h,week,Fable");
+  });
+});
+
+describe("formatReset", () => {
+  test("uses hours only for resets less than 24 hours away", () => {
+    expect(formatReset(new Date(NOW + 23 * HOUR).toISOString(), NOW)).toBe(
+      "23h",
+    );
+    expect(formatReset(new Date(NOW + 24 * HOUR).toISOString(), NOW)).toBe(
+      "1d",
+    );
+    expect(formatReset(new Date(NOW + 47 * HOUR).toISOString(), NOW)).toBe(
+      "2d",
+    );
   });
 });
 

@@ -1,7 +1,7 @@
 {
   "name": "@pfoundation/oc2usage",
   "version": "26.9.1",
-  "description": "OpenCode plugin that shows provider usage limits (Anthropic Claude, Grok, OpenCode Go, Meta, OpenAI, Kimi) in the TUI footer and a /usage dialog",
+  "description": "OpenCode plugin that shows provider usage limits (Anthropic Claude, Grok, OpenCode Go, Meta, OpenAI, Kimi) in the TUI footer, a /usage dialog, and OpenCode Desktop",
   "type": "module",
   "license": "MIT",
   "author": "P Foundation",
@@ -20,10 +20,12 @@
   "exports": {
     ".": "./src/index.ts",
     "./tui": "./src/tui.tsx",
+    "./gui-experimental": "./dist/gui-experimental.cjs",
     "./rpc": "./src/rpc.ts"
   },
   "files": [
     "src",
+    "dist",
     "README.md",
     "LICENSE",
     "CHANGELOG.md",
@@ -35,23 +37,29 @@
     "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
+    "build": "vite build && bun scripts/check-gui-bundle.ts",
+    "dev:gui": "vite build --watch",
     "test": "bun test",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.gui.json",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "prepack": "bun run build",
     "pack:check": "npm pack --dry-run"
   },
   "dependencies": {
-    "@opencode/plugin": "beta"
+    "@opencode/plugin": "^2.5.1"
   },
   "peerDependencies": {
-    "@opentui/core": ">=0.5.10",
-    "@opentui/solid": ">=0.5.10",
+    "@opentui/core": ">=0.8.0",
+    "@opentui/solid": ">=0.8.0",
     "solid-js": ">=1.9.0"
   },
   "devDependencies": {
     "@types/bun": "latest",
     "prettier": "^3",
-    "typescript": "~5.9.3"
+    "solid-js": "^1.9.12",
+    "typescript": "~5.9.3",
+    "vite": "^7",
+    "vite-plugin-solid": "^2.11"
   }
 }

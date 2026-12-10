@@ -63,6 +63,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun test
+      - run: bun run build
       - run: bun run format:check
       - run: npm pack --dry-run
       - name: Commit, tag and push release

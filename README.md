@@ -1,6 +1,6 @@
 # `@pfoundation/oc2usage`
 
-OpenCode plugin that shows **provider usage limits** in the TUI footer and a `/usage` dialog.
+OpenCode plugin that shows **provider usage limits** in the TUI footer and a `/usage` dialog, and in OpenCode Desktop as a composer pill and the same dialog (experimental).
 
 ![/usage optional card view showing per-provider usage windows](docs/images/usage.png)
 
@@ -50,7 +50,7 @@ In `opencode.json`:
 
 Pin a version with `@pfoundation/oc2usage@0.3.1` if you prefer.
 
-The CLI half loads automatically through the package `./tui` export. **Do not** also add it to `cli.json`. Restart OpenCode after installing.
+The CLI half loads automatically through the package `./tui` export, and OpenCode Desktop loads the `./gui-experimental` export from the same entry. **Do not** also add it to `cli.json`: Desktop reads only `opencode.json`. Restart OpenCode after installing.
 
 ### Local checkout
 
@@ -58,6 +58,7 @@ The CLI half loads automatically through the package `./tui` export. **Do not** 
 git clone https://github.com/pfoundation/oc2Usage.git
 cd oc2Usage
 bun install
+bun run build   # dist/gui-experimental.cjs, for OpenCode Desktop only
 ```
 
 Then:
@@ -89,6 +90,19 @@ A failed refresh keeps the last good values. After 10 minutes without a successf
 }
 ```
 
+## OpenCode Desktop (experimental)
+
+The package's `./gui-experimental` export adds the same data to OpenCode Desktop. It uses the experimental GUI plugin API (`@opencode/plugin/gui`), which may change between releases.
+
+- **Composer pill** above the prompt, for the session's current model: the footer chip's text (`claude 8/28%`, `openai payg`), amber from 70% and red from 90% on the highest window. Click it for every window of that provider with its reset time, and **Open usage limits**. It is hidden for providers the plugin does not track.
+- **`/limits`**, also **Show usage limits** in the command palette: force-refreshes and opens a dialog with the table view: providers as rows, week / 5h / month as columns, scoped limits as sub-rows. **Refresh** is available 3 minutes after the last fetch.
+
+Usage comes from the server that runs the session, through its `oc.usage` server part and that server's own provider connections, so a session on a remote OpenCode server shows the remote's quotas (the dialog names the server). When the session's server does not answer the plugin's RPC, e.g. because it does not load the plugin, Desktop's own server answers with the connections on the Desktop machine.
+
+The `ctrl+w` session picker is TUI-only. Desktop follows the same refresh policy: it reads the server part's snapshot and its updates after each turn, and polls nothing itself.
+
+Desktop loads GUI parts only from the global `opencode.json(c)` on the machine that runs it, never from a remote server it connects to: install the plugin there too. **Settings > Extensions > Plugins** lists `oc.usage` with a switch for its GUI. A local checkout needs `bun run build` first (`bun run dev:gui` rebuilds on change, and Desktop reloads the GUI on each rebuild).
+
 ## Refresh policy
 
 Usage refreshes after each session turn, at most once every 3 minutes. Idle OpenCode does not poll. Each provider request times out after 15 seconds. OpenCode loads the plugin once per project; those instances share one in-flight fetch and cache so a turn is one HTTP round per process, not per project.
@@ -115,14 +129,15 @@ The Anthropic OAuth usage endpoint, the Grok billing endpoint, the ChatGPT `wham
 
 ## Compatibility
 
-Built for the OpenCode v2 plugin API. Tested with OpenCode 0.0.0-beta-19398 and `@opencode/plugin` `0.0.0-beta-19398`.
+Built for the OpenCode v2 plugin API. Tested with OpenCode 2.5.1 and `@opencode/plugin` 2.5.1. The Desktop part needs `@opencode/plugin` 2.5 or later; the `beta` dist-tag does not ship the GUI SDK.
 
 ## Development
 
 ```sh
 bun install
 bun test
-bun run typecheck
+bun run typecheck   # server/TUI, then the Desktop part (tsconfig.gui.json)
+bun run build       # vite build -> dist/gui-experimental.cjs, then checks its requires
 ```
 
 Query log (JSONL), one line per snapshot get and per provider HTTP call:
@@ -136,13 +151,14 @@ grep '"provider":"anthropic"' ~/.local/share/opencode/log/oc-usage.jsonl
 
 Does not include tokens or successful response bodies. Delete the file anytime.
 
-There is no build step. Layout:
+OpenCode loads the server and TUI parts as TypeScript; only the Desktop part is built (`npm pack` and `npm publish` build it through `prepack`). Layout:
 
-| Export  | File                                      |
-| ------- | ----------------------------------------- |
-| `.`     | `src/index.ts` — server plugin `oc.usage` |
-| `./tui` | `src/tui.tsx` — CLI plugin `oc.usage.cli` |
-| `./rpc` | `src/rpc.ts` — RPC contract `ocUsage`     |
+| Export               | File                                                                     |
+| -------------------- | ------------------------------------------------------------------------ |
+| `.`                  | `src/index.ts` — server plugin `oc.usage`                                |
+| `./tui`              | `src/tui.tsx` — CLI plugin `oc.usage.cli`                                |
+| `./gui-experimental` | `dist/gui-experimental.cjs`, built from `src/gui.tsx` — Desktop GUI part |
+| `./rpc`              | `src/rpc.ts` — RPC contract `ocUsage`                                    |
 
 Other plugins and clients can import the contract:
 
