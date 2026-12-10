@@ -1,17 +1,63 @@
 name: publish
 
+# Publishes an existing tag to npm: a pushed `v*` tag, a GitHub Release published in the UI (its tag may lack the
+# `v`, e.g. `26.12.0`), or a manual run. The package version comes from the tag. A version already on npm is skipped,
+# so a tag push and its release never publish twice.
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag to publish (e.g. v26.9.0)"
+        description: "Existing tag to publish, with or without v (e.g. 26.12.0 or v26.12.0)"
         required: true
         type: string
 
+concurrency:
+  group: publish-${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+      published: ${{ steps.resolve.outputs.published }}
+    steps:
+      - name: Resolve tag and version
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid tag '$TAG' (expected <semver> or v<semver>, e.g. 26.12.0)"
+            exit 1
+          fi
+          if ! gh api "repos/${{ github.repository }}/git/ref/tags/$TAG" --silent; then
+            echo "::error::Tag '$TAG' does not exist. Create the GitHub Release (or push the tag) first; this workflow only publishes an existing tag."
+            exit 1
+          fi
+          PUBLISHED=false
+          if npm view "@pfoundation/oc2usage@$VERSION" version >/dev/null 2>&1; then
+            PUBLISHED=true
+            echo "::notice::@pfoundation/oc2usage@$VERSION is already on npm; nothing to publish."
+          fi
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+            echo "published=$PUBLISHED"
+          } >> "$GITHUB_OUTPUT"
+
   publish:
+    needs: check
+    if: needs.check.outputs.published != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -19,15 +65,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: refs/tags/${{ needs.check.outputs.tag }}
       - name: Sync version from tag
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
-          TAG="${{ inputs.tag || github.ref_name }}"
-          VERSION="${TAG#v}"
-          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "Invalid tag '$TAG' (expected v<semver>, e.g. v26.9.1)"
-            exit 1
-          fi
           echo "Syncing package version to $VERSION (from tag $TAG)"
           npm pkg set version="$VERSION"
           sed -E -i "s|usageTrackerWidget/[0-9A-Za-z.-]+|usageTrackerWidget/$VERSION|" src/providers.ts
