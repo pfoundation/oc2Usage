@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { manifestWithVersion } from "../scripts/build-gui.ts";
 import {
   bundleRequires,
+  fileProblems,
   unprovidedRequires,
 } from "../scripts/check-gui-bundle.ts";
 import {
@@ -10,7 +12,20 @@ import {
   type Snapshot,
 } from "../src/format.ts";
 import { pillTone, pillView } from "../src/gui/pill.ts";
-import { SIDECAR, usageServerID } from "../src/gui/source.ts";
+import { LOCAL, usageServerKey } from "../src/gui/source.ts";
+import {
+  answerKind,
+  createUsageStore,
+  RETRY_MS,
+  eventSnapshot,
+  rpcOutput,
+  snapshotFrom,
+  USAGE_EVENT,
+  USAGE_RPC_ID,
+  type RpcAnswer,
+} from "../src/gui/state.ts";
+import { Usage } from "../src/rpc.ts";
+import { isTurnEnd } from "../src/turn.ts";
 
 const NOW = Date.parse("2026-09-01T12:00:00.000Z");
 const HOUR = 3_600_000;
@@ -171,43 +186,351 @@ describe("mergeSnapshot", () => {
 
 describe("check-gui-bundle", () => {
   const code = [
-    'const a=require("solid-js/web"),b=require("@opencode/plugin/gui");',
+    'const plugin=require("@opencode/plugin"),ui=require("@opencode/ui");',
     "const c=require('@opentui/core');",
-    'require("node:fs");require("solid-js/web");',
+    'require("node:fs");require("@opencode/plugin/gui");require("@opencode/ui");',
   ].join("\n");
 
   test("lists each required module once", () => {
     expect(bundleRequires(code)).toEqual([
+      "@opencode/plugin",
       "@opencode/plugin/gui",
+      "@opencode/ui",
       "@opentui/core",
       "node:fs",
-      "solid-js/web",
     ]);
   });
 
-  test("flags modules the desktop app does not provide", () => {
-    expect(unprovidedRequires(code)).toEqual(["@opentui/core", "node:fs"]);
+  test("flags modules the host does not provide", () => {
+    expect(unprovidedRequires(code)).toEqual([
+      "@opencode/plugin/gui",
+      "@opentui/core",
+      "node:fs",
+    ]);
+  });
+
+  test("accepts the files the host reads", () => {
+    expect(fileProblems("plugin.toml", 400)).toEqual([]);
+    expect(fileProblems("init.js", 30_000)).toEqual([]);
+    expect(fileProblems("locales/en.json", 400)).toEqual([]);
+    expect(fileProblems("icons/gauge.svg", 300)).toEqual([]);
+  });
+
+  test("flags files the host skips or refuses", () => {
+    expect(fileProblems("init.cjs", 10)).toHaveLength(1);
+    expect(fileProblems("logo.svg", 10)).toHaveLength(1);
+    expect(fileProblems("init.js", 3 * 1024 * 1024)).toHaveLength(1);
+    expect(fileProblems("a/b/c/d/e.js", 10)).toHaveLength(1);
   });
 });
 
-describe("usageServerID", () => {
+describe("manifestWithVersion", () => {
+  test("sets the version line", () => {
+    const toml = 'id = "oc-usage"\nversion = "0.0.0"\ncontract = "1.22"\n';
+    expect(manifestWithVersion(toml, "26.12.0")).toBe(
+      'id = "oc-usage"\nversion = "26.12.0"\ncontract = "1.22"\n',
+    );
+  });
+
+  test("fails without a version line", () => {
+    expect(() => manifestWithVersion('id = "x"\n', "1.0.0")).toThrow();
+  });
+});
+
+describe("usageServerKey", () => {
   const remote = "http://10.0.0.5:4096";
 
-  test("the desktop app's own server answers for its sessions and Home", () => {
-    expect(usageServerID(undefined, undefined)).toBe(SIDECAR);
-    expect(usageServerID(SIDECAR, undefined)).toBe(SIDECAR);
-    expect(usageServerID(SIDECAR, false)).toBe(SIDECAR);
+  test("the app's own server answers for its sessions and Home", () => {
+    expect(usageServerKey(undefined, undefined)).toBe(LOCAL);
+    expect(usageServerKey(LOCAL, undefined)).toBe(LOCAL);
+    expect(usageServerKey(LOCAL, false)).toBe(LOCAL);
   });
 
   test("a remote session reads its own server's usage", () => {
-    expect(usageServerID(remote, true)).toBe(remote);
+    expect(usageServerKey(remote, true)).toBe(remote);
   });
 
   test("a remote server stays selected while it loads", () => {
-    expect(usageServerID(remote, undefined)).toBe(remote);
+    expect(usageServerKey(remote, undefined)).toBe(remote);
   });
 
-  test("falls back to the desktop app's server when the remote never answered", () => {
-    expect(usageServerID(remote, false)).toBe(SIDECAR);
+  test("falls back to the app's own server when the remote never answered", () => {
+    expect(usageServerKey(remote, false)).toBe(LOCAL);
+  });
+});
+
+describe("usage store", () => {
+  const remote = "http://10.0.0.5:4096";
+  const good = snapshot({
+    anthropic: { status: "ok", rolling: { percent: 8, resetsAt: at(HOUR) } },
+  });
+
+  function setup(answers: Record<string, RpcAnswer | Error>) {
+    const calls: { key: string; refresh: boolean }[] = [];
+    let changes = 0;
+    const store = createUsageStore({
+      call: async (key, input) => {
+        calls.push({ key, refresh: input.refresh });
+        const answer = answers[key];
+        if (answer instanceof Error) throw answer;
+        return answer ?? { ok: false, status: 0 };
+      },
+      changed: () => changes++,
+    });
+    return { store, calls, changes: () => changes };
+  }
+
+  test("reads the RPC output and marks the server available", async () => {
+    const { store, calls } = setup({
+      [LOCAL]: { ok: true, status: 200, json: { output: good } },
+    });
+    await store.refresh(LOCAL, false);
+    expect(calls).toEqual([{ key: LOCAL, refresh: false }]);
+    expect(store.get(LOCAL).available).toBe(true);
+    expect(store.get(LOCAL).snapshot.anthropic).toEqual(good.anthropic);
+  });
+
+  test("fetches each server once from ensure", async () => {
+    const { store, calls } = setup({
+      [LOCAL]: { ok: true, status: 200, json: { output: good } },
+    });
+    store.ensure(LOCAL);
+    store.ensure(LOCAL);
+    await Promise.resolve();
+    expect(calls).toHaveLength(1);
+    store.invalidate();
+    store.ensure(LOCAL);
+    expect(calls).toHaveLength(2);
+  });
+
+  test("falls back to the app's server when the session's server never answers", async () => {
+    const { store } = setup({
+      [remote]: { ok: false, status: 403, error: "blocked" },
+      [LOCAL]: { ok: true, status: 200, json: { output: good } },
+    });
+    expect(store.source(remote)).toBe(remote);
+    await store.refresh(remote, false);
+    expect(store.get(remote).available).toBe(false);
+    expect(store.source(remote)).toBe(LOCAL);
+  });
+
+  test("a server that answered keeps its snapshot through a failure", async () => {
+    const answers: Record<string, RpcAnswer | Error> = {
+      [remote]: { ok: true, status: 200, json: { output: good } },
+    };
+    const { store } = setup(answers);
+    await store.refresh(remote, false);
+    answers[remote] = new Error("offline");
+    await store.refresh(remote, true);
+    expect(store.get(remote).available).toBe(true);
+    expect(store.source(remote)).toBe(remote);
+    expect(store.get(remote).snapshot.anthropic).toEqual(good.anthropic);
+    expect(store.get(remote).busy).toBe(false);
+  });
+
+  test("an answer that is no snapshot counts as no answer", async () => {
+    const { store } = setup({
+      [remote]: { ok: true, status: 200, json: { output: { nope: true } } },
+    });
+    await store.refresh(remote, false);
+    expect(store.get(remote).available).toBe(false);
+  });
+
+  test("applies pushed events per server", () => {
+    const { store, changes } = setup({});
+    store.apply(remote, good);
+    expect(store.get(remote).available).toBe(true);
+    expect(store.get(LOCAL).available).toBeUndefined();
+    store.apply(remote, { type: USAGE_EVENT, data: good });
+    store.apply(remote, { nope: true });
+    expect(changes()).toBe(2);
+  });
+
+  test("a forced refresh is not repeated while busy, nor within 3 minutes", async () => {
+    let release = () => {};
+    const store = createUsageStore({
+      call: () =>
+        new Promise<RpcAnswer>((resolve) => {
+          release = () =>
+            resolve({ ok: true, status: 200, json: { output: good } });
+        }),
+      changed: () => {},
+    });
+    const first = store.refresh(LOCAL, true);
+    expect(store.get(LOCAL).busy).toBe(true);
+    expect(store.canRefresh(LOCAL, NOW)).toBe(false);
+    await store.refresh(LOCAL, true);
+    release();
+    await first;
+    expect(store.canRefresh(LOCAL, NOW)).toBe(false);
+    expect(store.canRefresh(LOCAL, NOW + 3 * 60_000)).toBe(true);
+  });
+});
+
+describe("answerKind", () => {
+  const good = snapshot({});
+
+  test("an answer with a snapshot is ok; other 2xx bodies are no usage", () => {
+    expect(answerKind({ ok: true, status: 200, json: { output: good } })).toBe(
+      "ok",
+    );
+    expect(answerKind({ ok: true, status: 200, json: { output: {} } })).toBe(
+      "absent",
+    );
+  });
+
+  test("no ocUsage RPC, or a server out of this copy's reach, is absent", () => {
+    expect(
+      answerKind({
+        ok: false,
+        status: 400,
+        error: "RPC is unavailable: ocUsage",
+      }),
+    ).toBe("absent");
+    expect(answerKind({ ok: false, status: 404 })).toBe("absent");
+    expect(
+      answerKind({
+        ok: false,
+        status: 0,
+        error: 'Remote plugin cannot target server "local"',
+      }),
+    ).toBe("absent");
+  });
+
+  test("timeouts, dropped links, 429 and 5xx are transient", () => {
+    expect(answerKind({ ok: false, status: 0, error: "timed out" })).toBe(
+      "transient",
+    );
+    expect(
+      answerKind({
+        ok: false,
+        status: 0,
+        error: 'Server "x" is not connected',
+      }),
+    ).toBe("transient");
+    expect(answerKind({ ok: false, status: 429 })).toBe("transient");
+    expect(answerKind({ ok: false, status: 503 })).toBe("transient");
+  });
+});
+
+describe("usage store failures", () => {
+  const remote = "http://10.0.0.5:4096";
+  const at0 = snapshot({
+    fetchedAt: at(0),
+    go: { status: "ok", rolling: { percent: 10 } },
+  });
+  const older = snapshot({
+    fetchedAt: at(-HOUR),
+    go: { status: "ok", rolling: { percent: 5 } },
+  });
+
+  test("a transient failure keeps the server pending and retries after RETRY_MS", async () => {
+    let clock = NOW;
+    let answer: RpcAnswer = { ok: false, status: 0, error: "timed out" };
+    let calls = 0;
+    const store = createUsageStore({
+      call: async () => {
+        calls++;
+        return answer;
+      },
+      changed: () => {},
+      now: () => clock,
+    });
+    store.ensure(remote);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(calls).toBe(1);
+    expect(store.get(remote).available).toBeUndefined();
+    expect(store.get(remote).error).toBe("timed out");
+    expect(store.source(remote)).toBe(remote);
+    store.ensure(remote);
+    expect(calls).toBe(1);
+    clock += RETRY_MS;
+    answer = { ok: true, status: 200, json: { output: at0 } };
+    store.ensure(remote);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(calls).toBe(2);
+    expect(store.get(remote).available).toBe(true);
+    expect(store.get(remote).error).toBeUndefined();
+  });
+
+  test("an absent server records why and is not retried", async () => {
+    let calls = 0;
+    const store = createUsageStore({
+      call: async () => {
+        calls++;
+        return { ok: false, status: 400, error: "RPC is unavailable: ocUsage" };
+      },
+      changed: () => {},
+    });
+    store.ensure(remote);
+    await Promise.resolve();
+    await Promise.resolve();
+    store.ensure(remote);
+    expect(calls).toBe(1);
+    expect(store.get(remote).available).toBe(false);
+    expect(store.get(remote).error).toBe("RPC is unavailable: ocUsage");
+  });
+
+  test("an answer older than the held snapshot does not replace it", async () => {
+    const store = createUsageStore({
+      call: async () => ({ ok: true, status: 200, json: { output: older } }),
+      changed: () => {},
+    });
+    store.apply(remote, at0);
+    await store.refresh(remote, false);
+    expect(store.get(remote).snapshot.fetchedAt).toBe(at0.fetchedAt);
+    expect(store.get(remote).snapshot.go).toEqual(at0.go);
+  });
+});
+
+describe("RPC and event payloads", () => {
+  const good = snapshot({});
+
+  test("rpcOutput unwraps output, also inside data", () => {
+    expect(rpcOutput({ output: good })).toBe(good);
+    expect(rpcOutput({ data: { output: good } })).toBe(good);
+    expect(rpcOutput(good)).toBe(good);
+    expect(rpcOutput(undefined)).toBeUndefined();
+  });
+
+  test("snapshotFrom accepts only snapshots", () => {
+    expect(snapshotFrom(good)?.fetchedAt).toBe(good.fetchedAt);
+    expect(snapshotFrom({})).toBeUndefined();
+    expect(snapshotFrom("x")).toBeUndefined();
+  });
+
+  test("eventSnapshot reads the data or the published event around it", () => {
+    expect(eventSnapshot(good)?.fetchedAt).toBe(good.fetchedAt);
+    expect(eventSnapshot({ type: USAGE_EVENT, data: good })?.fetchedAt).toBe(
+      good.fetchedAt,
+    );
+    expect(eventSnapshot(null)).toBeUndefined();
+  });
+});
+
+describe("isTurnEnd", () => {
+  test("success, failure and interruptions end a turn", () => {
+    expect(isTurnEnd("session.execution.succeeded")).toBe(true);
+    expect(isTurnEnd("session.execution.failed", {})).toBe(true);
+    expect(isTurnEnd("session.execution.interrupted", { reason: "user" })).toBe(
+      true,
+    );
+  });
+
+  test("a shutdown and other events do not", () => {
+    expect(
+      isTurnEnd("session.execution.interrupted", { reason: "shutdown" }),
+    ).toBe(false);
+    expect(isTurnEnd("session.execution.started")).toBe(false);
+    expect(isTurnEnd(USAGE_EVENT)).toBe(false);
+  });
+});
+
+describe("RPC id", () => {
+  test("the GUI calls the id the server part registers", () => {
+    expect(Usage.id).toBe(USAGE_RPC_ID);
+    expect(USAGE_EVENT).toBe(`rpc.${Usage.id}.updated`);
   });
 });

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- feat: GUI part rebuilt for the OpenCode Desktop plugin runtime (`plugin.toml`, contract 1.22): the composer pill and `/limits` dialog load again in Desktop 2.6, and now also in OpenCode Web and from remote servers (OpenCode 2.6.6+). A session shows its own server's usage, else the app's own server's, refreshed after the remote's turns
+- chore: require `@opencode/plugin` ^2.6.6; build the GUI with esbuild into `dist/gui/` instead of the legacy vite `@opencode/plugin/gui` bundle (Desktop 2.6.0 stopped loading `.cjs` GUI bundles)
 - feat: Kimi For Coding subscription usage for kimi.ai and kimi.com, with 5h, legacy weekly, and monthly windows
 - fix: omit unconnected providers from `/usage`
 
