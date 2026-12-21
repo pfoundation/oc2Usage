@@ -34,6 +34,7 @@ import {
   tokenFromCredential,
 } from "./providers.ts";
 import { Usage } from "./rpc.ts";
+import { isTurnEnd } from "./turn.ts";
 
 type Connection = Plugin.Context["integration"]["connection"];
 
@@ -234,15 +235,6 @@ async function loadMetaProvider(
   }
 }
 
-function isTurnEnd(event: { type: string; data?: unknown }): boolean {
-  if (event.type === "session.execution.succeeded") return true;
-  if (event.type === "session.execution.failed") return true;
-  if (event.type !== "session.execution.interrupted") return false;
-  const data = event.data;
-  if (!data || typeof data !== "object") return true;
-  return (data as { reason?: string }).reason !== "shutdown";
-}
-
 async function setup(ctx: Plugin.Context) {
   const connection = ctx.integration.connection;
 
@@ -359,7 +351,7 @@ async function setup(ctx: Plugin.Context) {
         for await (const event of subscribe({
           signal: controller.signal,
         })) {
-          if (!isTurnEnd(event)) continue;
+          if (!isTurnEnd(event.type, event.data)) continue;
           const gate = usageGate();
           if (gate.inflight) continue;
           if (gate.at && !canFetch(gate.at)) continue;

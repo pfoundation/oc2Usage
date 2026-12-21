@@ -1,0 +1,19 @@
+{
+  "command.show": "Show usage limits",
+  "command.group": "Usage",
+  "pill.open": "Open usage limits",
+  "dialog.title": "Usage limits",
+  "dialog.fetched": "Fetched",
+  "dialog.pending": "Loading usage…",
+  "dialog.unavailable": "Usage unavailable",
+  "dialog.refresh": "Refresh",
+  "dialog.close": "Close",
+  "dialog.empty": "No providers connected",
+  "column.provider": "Provider",
+  "column.rolling": "5h",
+  "column.weekly": "Week",
+  "column.monthly": "Month",
+  "column.other": "Other",
+  "cell.resets": "resets",
+  "server.local": "this app's server"
+}

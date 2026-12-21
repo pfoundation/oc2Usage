@@ -1,9 +1,0 @@
-{
-  "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "jsxImportSource": "solid-js",
-    "types": []
-  },
-  "include": ["src/gui.tsx", "src/gui"],
-  "exclude": []
-}

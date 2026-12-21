@@ -1,0 +1,13 @@
+#:schema ../../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+# The GUI part's manifest. `bun run build` copies it to dist/gui/ with `version` set from package.json, beside the
+# bundled init.js, locales and icons; package.json `exports["./gui-experimental"]` points at that copy.
+id = "oc-usage"
+name = "Usage limits"
+version = "0.0.0"
+contract = "1.22"
+entry = "init.js"
+description = "Provider usage limits in a composer pill and the /limits dialog"
+capabilities = ["server-rpc"]
+authors = ["P Foundation"]
+homepage = "https://github.com/pfoundation/oc2Usage"
+license = "MIT"
