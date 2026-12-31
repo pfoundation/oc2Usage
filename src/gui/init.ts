@@ -6,6 +6,7 @@ import {
   type UsageColumn,
   type UsageTableRow,
 } from "../usage-table.ts";
+import { onServerEvents } from "./events.ts";
 import { pillTone, pillView } from "./pill.ts";
 import { LOCAL } from "./source.ts";
 import {
@@ -118,24 +119,21 @@ module.exports = plugin.defineWindow((ctx) => {
     Dialog.Open(DIALOG, { server: key });
   };
 
-  // Server parts push a snapshot after each turn. A window hears only the server it works with now; the event says
-  // which one that is.
-  Server.OnEvent(USAGE_EVENT, { allServers: true }).Connect((event) => {
+  // Server parts push a snapshot after each turn. The event says which server it is from: any connected one, or only
+  // this copy's own when a remote server serves it.
+  onServerEvents(Server, USAGE_EVENT).Connect((event) => {
     store.apply(event.server ?? event.serverId, event.data);
   });
 
-  // A session whose server lacks the plugin shows the app's own server's usage, whose events this window does not hear
-  // while it works with the other server. Ask for it after that server's turns instead, at most every 3 minutes, as
-  // the server part refreshes after its own turns.
-  Server.OnEvent("session.execution.", { allServers: true }).Connect(
-    (event) => {
-      if (!isTurnEnd(event.type, event.data)) return;
-      const key = event.server ?? event.serverId;
-      const source = store.source(key);
-      if (source === key || !store.canRefresh(source, Date.now())) return;
-      task.spawn(() => store.refresh(source, false));
-    },
-  );
+  // A session whose server lacks the plugin shows the app's own server's usage, which that server's turns do not
+  // refresh. Ask for it after them instead, at most every 3 minutes, as the server part refreshes after its own turns.
+  onServerEvents(Server, "session.execution.").Connect((event) => {
+    if (!isTurnEnd(event.type, event.data)) return;
+    const key = event.server ?? event.serverId;
+    const source = store.source(key);
+    if (source === key || !store.canRefresh(source, Date.now())) return;
+    task.spawn(() => store.refresh(source, false));
+  });
 
   // Fetch again once a server comes back: its part may have restarted, or events were missed while it was away.
   Server.Connected.Connect((up) => {
