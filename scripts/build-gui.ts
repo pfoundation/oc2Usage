@@ -39,7 +39,7 @@ function copyStatic() {
   cpSync(`${GUI_SOURCE}/icons`, `${GUI_OUT}/icons`, { recursive: true });
 }
 
-const options: BuildOptions = {
+export const options: BuildOptions = {
   entryPoints: [`${GUI_SOURCE}/init.ts`],
   outfile: `${GUI_OUT}/init.js`,
   bundle: true,

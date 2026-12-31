@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { manifestWithVersion } from "../scripts/build-gui.ts";
+import { build } from "esbuild";
+import { manifestWithVersion, options } from "../scripts/build-gui.ts";
 import {
   bundleRequires,
   fileProblems,
@@ -11,6 +12,7 @@ import {
   PAYG_MESSAGE,
   type Snapshot,
 } from "../src/format.ts";
+import { onServerEvents } from "../src/gui/events.ts";
 import { pillTone, pillView } from "../src/gui/pill.ts";
 import { LOCAL, usageServerKey } from "../src/gui/source.ts";
 import {
@@ -533,4 +535,109 @@ describe("RPC id", () => {
     expect(Usage.id).toBe(USAGE_RPC_ID);
     expect(USAGE_EVENT).toBe(`rpc.${Usage.id}.updated`);
   });
+});
+
+/** `Server.OnEvent` as OpenCode 2.7.0 has it: a remote server's copy that asks for another server's events throws. */
+function eventHost(remote: boolean) {
+  const calls: { prefix: string; allServers: boolean }[] = [];
+  const listeners = new Map<string, (event: unknown) => void>();
+  return {
+    calls,
+    listeners,
+    OnEvent(prefix: string, options?: { allServers?: boolean }) {
+      const allServers = options?.allServers === true;
+      calls.push({ prefix, allServers });
+      if (remote && allServers)
+        throw new Error(
+          "Remote plugin cannot subscribe to events from another server",
+        );
+      return {
+        Connect: (run: (event: unknown) => void) =>
+          void listeners.set(prefix, run),
+      };
+    },
+  };
+}
+
+describe("onServerEvents", () => {
+  test("a local copy hears every server", () => {
+    const host = eventHost(false);
+    onServerEvents(host, USAGE_EVENT);
+    expect(host.calls).toEqual([{ prefix: USAGE_EVENT, allServers: true }]);
+  });
+
+  test("a remote server's copy falls back to its own server", () => {
+    const host = eventHost(true);
+    onServerEvents(host, USAGE_EVENT).Connect(() => {});
+    expect(host.calls).toEqual([
+      { prefix: USAGE_EVENT, allServers: true },
+      { prefix: USAGE_EVENT, allServers: false },
+    ]);
+    expect(host.listeners.has(USAGE_EVENT)).toBe(true);
+  });
+
+  test("another failure still surfaces", () => {
+    const host = {
+      OnEvent(): never {
+        throw new Error("no events");
+      },
+    };
+    expect(() => onServerEvents(host, USAGE_EVENT)).toThrow("no events");
+  });
+});
+
+describe("GUI part setup", () => {
+  /** Bundles init.ts as the build does and runs its window half against a stub host. */
+  async function load(remote: boolean) {
+    const built = await build({ ...options, write: false });
+    const events = eventHost(remote);
+    const signal = { Connect: () => {}, Fire: () => {}, Version: () => 0 };
+    const services: Record<string, unknown> = {
+      Server: { ...events, Connected: signal },
+      Servers: { Current: () => null, List: () => [], Changed: signal },
+      Sessions: {
+        Get: () => null,
+        Routed: () => null,
+        RoutedChanged: signal,
+        Changed: signal,
+      },
+      Composer: { Model: () => null, PickerChanged: signal },
+      Dialog: {},
+      I18n: { T: (key: string) => key, Changed: signal },
+    };
+    const added: string[] = [];
+    const ctx = {
+      GetService: (name: string) => services[name],
+      CreateSignal: () => signal,
+      Disposing: signal,
+      AddCommand: (spec: { id: string }) => added.push(`command:${spec.id}`),
+      AddComposerPill: (spec: { id: string }) => added.push(`pill:${spec.id}`),
+      AddDialog: (spec: { id: string }) => added.push(`dialog:${spec.id}`),
+    };
+    const module = { exports: undefined as unknown };
+    new Function(
+      "require",
+      "module",
+      "task",
+      "setInterval",
+      "clearInterval",
+      built.outputFiles[0]!.text,
+    )(
+      () => ({ defineWindow: (setup: unknown) => setup }),
+      module,
+      {},
+      () => 0,
+      () => {},
+    );
+    (module.exports as (context: unknown) => void)(ctx);
+    return { added, listeners: [...events.listeners.keys()] };
+  }
+
+  for (const remote of [false, true])
+    test(`completes for a ${remote ? "remote server's" : "local"} copy`, async () => {
+      expect(await load(remote)).toEqual({
+        added: ["command:show", "pill:usage", "dialog:limits"],
+        listeners: [USAGE_EVENT, "session.execution."],
+      });
+    });
 });

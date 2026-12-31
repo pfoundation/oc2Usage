@@ -133,7 +133,7 @@ The Anthropic OAuth usage endpoint, the Grok billing endpoint, the ChatGPT `wham
 
 ## Compatibility
 
-Built for the OpenCode v2 plugin API and `@opencode/plugin` 2.6.6. The GUI part targets GUI contract `1.22`, for OpenCode 2.6.6 and later: Desktop 2.6.0 dropped the earlier Electron GUI bundles, and 2.6.6 added OpenCode Web and remote servers. It was run in OpenCode Web 2.6.6 against one server; native Desktop and a window on a second server follow the same API but were not run.
+Built for the OpenCode v2 plugin API and `@opencode/plugin` 2.6.6. The GUI part targets GUI contract `1.22`, for OpenCode 2.6.6 and later: Desktop 2.6.0 dropped the earlier Electron GUI bundles, and 2.6.6 added OpenCode Web and remote servers. Since 2.7.0 the app limits a remote server's copy to that server's events and usage; the plugin follows that limit. It was run in OpenCode Web 2.6.6 against one server; native Desktop and a window on a second server follow the same API but were not run.
 
 ## Development
 
